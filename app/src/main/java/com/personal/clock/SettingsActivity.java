@@ -59,9 +59,9 @@ public final class SettingsActivity extends Activity {
     /* ----- Автопроверка версии ----- */
     public static final String KEY_UPDATE_REPO = "update_repo";
     public static final String KEY_UPDATE_LAST_CHECK = "update_last_check";
-    /* Репозиторий GitHub для проверки релизов. ЗАГЛУШКА — укажите owner/repo
-       (можно переопределить полем в настройках, ключ update_repo). */
-    public static final String DEFAULT_UPDATE_REPO = "owner/repo";
+    /* Репозиторий GitHub для проверки релизов по умолчанию. Легко
+       переопределяется полем в настройках (ключ update_repo). */
+    public static final String DEFAULT_UPDATE_REPO = "vladimirgorodok/Maha-Luxmia";
 
     private ExecutorService executor;
     private Handler mainHandler;
@@ -493,7 +493,7 @@ public final class SettingsActivity extends Activity {
 
     /* GET https://api.github.com/repos/{repo}/releases/latest -> tag_name. */
     private static String fetchLatestTag(String repo) {
-        if (repo == null || repo.isEmpty() || "owner/repo".equals(repo)) {
+        if (repo == null || repo.isEmpty() || !repo.contains("/")) {
             return "!укажите репозиторий (owner/repo)";
         }
         HttpURLConnection connection = null;

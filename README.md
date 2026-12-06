@@ -276,7 +276,8 @@
    `isNewer`). Если новее — показывается подсказка «Доступна новая версия …
    Открыть релиз» со ссылкой на `.../releases/latest` (тап открывает
    браузер). Репозиторий задаётся константой `DEFAULT_UPDATE_REPO`
-   (заглушка `"owner/repo"`) и переопределяется полем в настройках
+   (`"vladimirgorodok/Maha-Luxmia"`, релиз `v1.0`, asset `app-debug.apk`) и
+   переопределяется полем в настройках
    (`update_repo`). Запускается при открытии настроек, не чаще раза в сутки
    (`update_last_check`), в фоне — UI не блокируется.
 
@@ -308,7 +309,7 @@
 | `ai_api_key` | String | `""` | API-ключ |
 | `ai_model` | String | `""` | выбранная модель (id из `/models`) |
 | `ai_configured` | boolean | `false` | настройка завершена (блок свёрнут) |
-| `update_repo` | String | `owner/repo` | GitHub-репозиторий для проверки релизов |
+| `update_repo` | String | `vladimirgorodok/Maha-Luxmia` | GitHub-репозиторий для проверки релизов |
 | `update_last_check` | long | `0` | время последней проверки (мс) |
 
 ## Как пересобрать
@@ -350,10 +351,10 @@ adb install -r /root/clock-recovered/out/app-debug.apk
 
 ```
 $ ls -la /root/clock-recovered/out/app-debug.apk
--rw-------. 1 root root 874998 Dec  6 22:54 /root/clock-recovered/out/app-debug.apk
+-rw-------. 1 root root 875046 Dec  6 23:00 /root/clock-recovered/out/app-debug.apk
 
 $ sha256sum /root/clock-recovered/out/app-debug.apk
-54a572e7db7f22f74d236a49e8ff858f292e8b7422dee4a555d2da3999cf1dd6  /root/clock-recovered/out/app-debug.apk
+3c9ce787def3f806193e56daa9e551b4250b8368c9ae754e19dcaca9f3f7d711  /root/clock-recovered/out/app-debug.apk
 
 $ qemu-x86_64-static /opt/android-sdk/build-tools/35.0.0/aapt dump badging /root/clock-recovered/out/app-debug.apk
 package: name='com.personal.clock' versionCode='1' versionName='1.0' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
