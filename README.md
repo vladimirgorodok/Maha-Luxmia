@@ -312,6 +312,38 @@
 | `update_repo` | String | `vladimirgorodok/Maha-Luxmia` | GitHub-репозиторий для проверки релизов |
 | `update_last_check` | long | `0` | время последней проверки (мс) |
 
+## Иконка приложения
+
+Launcher-иконка нарисована программно (Pillow) в `icon-work/` — без
+сторонних PNG и без внешних сервисов:
+
+* `icon-work/draw_master.py` — сама эмблема: циферблат с кольцом, 12
+  насечками, часовой и минутной стрелками и янтарным пивотом на фоне
+  радиального градиента палитры приложения (`#12223A` → `#02050B`).
+* `icon-work/build_res.py` — рендерит master 1024 (`icon-work/icon-master.png`),
+  legacy `mipmap-*/ic_launcher.png` (+ `_round`) и
+  `mipmap-*/ic_launcher_foreground.png` для adaptive icon.
+
+Ресурсы:
+
+```
+app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml         # adaptive icon
+app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+app/src/main/res/drawable/ic_launcher_background.xml       # радиальный градиент
+app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.png
+app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher_round.png
+app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher_foreground.png
+```
+
+В манифесте подключено как `android:icon="@mipmap/ic_launcher"` и
+`android:roundIcon="@mipmap/ic_launcher_round"`.
+
+Перегенерировать иконки:
+
+```bash
+cd icon-work && python3 build_res.py
+```
+
 ## Как пересобрать
 
 Требуется JDK 17 и Android SDK (`/opt/android-sdk`). На этой aarch64-машине
