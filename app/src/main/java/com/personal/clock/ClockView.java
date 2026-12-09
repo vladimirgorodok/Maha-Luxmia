@@ -1389,20 +1389,20 @@ public final class ClockView extends View {
     }
 
     /* Радиус диска: цифры (radius*1.13) должны помещаться и не залезать
-       под карточки в углах. */
+       под карточки в углах. Относится к короткой стороне экрана. */
     private final void radiusForView() {
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) {
             return;
         }
-        float base = (Math.min(w, h) / 2.0f) - dp(78.0f);
-        if (base < dp(60.0f)) {
+        float u = Math.max(dp(16.0f), Math.min(w, h) / 28.0f);
+        float base = (Math.min(w, h) / 2.0f) - u * 2.8f;
+        if (base < u * 2.1f) {
             base = Math.min(w, h) * 0.36f;
         }
-        /* Отступ под цифры: 1.13*R + запас должны влезать в половину
-           короткой стороны. */
-        base = Math.min(base, (Math.min(w, h) / 2.0f) * 0.74f);
+        /* Ограничение: 1.13*R + запас <= 52% от короткой стороны. */
+        base = Math.min(base, (Math.min(w, h) / 2.0f) * 0.52f);
         this.radius = base;
     }
 
@@ -1416,8 +1416,9 @@ public final class ClockView extends View {
         float top = this.safeTop + margin;
         float bottom = getHeight() - this.safeBottom - margin;
 
-        /* Ширины — по содержимому: карточки не растягиваются на полэкрана. */
-        float weatherWidth = Math.min(getWidth() * 0.33f, u * 17.0f);
+        /* Ширина карточки погоды: фиксированная доля экрана через u,
+           не narrower минимальной удобочитаемости. */
+        float weatherWidth = Math.min(getWidth() * 0.35f, u * 18.0f);
         weatherWidth = Math.max(weatherWidth, u * 11.0f);
 
         float weatherBottom = top + drawWeatherCard(canvas, left, top, weatherWidth, u);
@@ -1425,12 +1426,13 @@ public final class ClockView extends View {
         float timeWidth = measureTimeCardWidth(u);
         drawTimeCard(canvas, right - timeWidth, top, timeWidth, u);
 
-        drawStatusPills(canvas, margin, weatherBottom + u * 0.45f, u);
+        drawStatusPills(canvas, margin, weatherBottom + u * 0.40f, u);
 
         if (this.showMoon) {
-            float moonWidth = Math.min(u * 6.4f, weatherWidth * 0.66f);
+            /* Луна размещаем под пилюлями, прижата к нижнему краю с запасом. */
+            float moonWidth = Math.min(u * 6.0f, weatherWidth * 0.62f);
             float moonHeight = moonWidth * 1.05f;
-            drawMoonCard(canvas, left, bottom - moonHeight, moonWidth, u);
+            drawMoonCard(canvas, left, bottom - moonHeight - u * 0.30f, moonWidth, u);
         }
         drawGearButton(canvas, right, bottom);
     }
@@ -1442,7 +1444,8 @@ public final class ClockView extends View {
         w = Math.max(w, this.cornerPaint.measureText("Воскресенье"));
         this.descriptionPaint.setTextSize(u * 0.45f);
         w = Math.max(w, this.descriptionPaint.measureText("00.00.0000"));
-        return w + u * 1.1f;
+        /* Минимальная ширина — чтобы цифры не были сжаты незачем. */
+        return Math.max(w, u * 14.0f) + u * 1.1f;
     }
 
     /* ---------- Пилюли Wi-Fi / батарея ---------- */
