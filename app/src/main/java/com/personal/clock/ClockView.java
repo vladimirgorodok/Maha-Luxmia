@@ -1389,20 +1389,20 @@ public final class ClockView extends View {
     }
 
     /* Радиус диска: цифры (radius*1.13) должны помещаться и не залезать
-       под карточки в углах. Относится к короткой стороне экрана. */
+       под карточки в углах. */
     private final void radiusForView() {
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) {
             return;
         }
-        float u = Math.max(dp(16.0f), Math.min(w, h) / 28.0f);
-        float base = (Math.min(w, h) / 2.0f) - u * 2.8f;
-        if (base < u * 2.1f) {
+        float base = (Math.min(w, h) / 2.0f) - dp(78.0f);
+        if (base < dp(60.0f)) {
             base = Math.min(w, h) * 0.36f;
         }
-        /* Ограничение: 1.13*R + запас <= 52% от короткой стороны. */
-        base = Math.min(base, (Math.min(w, h) / 2.0f) * 0.52f);
+        /* Отступ под цифры: 1.13*R + запас должны влезать в половину
+           короткой стороны. */
+        base = Math.min(base, (Math.min(w, h) / 2.0f) * 0.74f);
         this.radius = base;
     }
 
@@ -1416,23 +1416,25 @@ public final class ClockView extends View {
         float top = this.safeTop + margin;
         float bottom = getHeight() - this.safeBottom - margin;
 
-        /* Ширина карточки погоды: фиксированная доля экрана через u,
-           не narrower минимальной удобочитаемости. */
-        float weatherWidth = Math.min(getWidth() * 0.35f, u * 18.0f);
+        /* Ширина карточки погоды: Made wider (38% vs 33%) and taller proportionally. */
+        float weatherWidth = Math.min(getWidth() * 0.38f, u * 19.0f);
         weatherWidth = Math.max(weatherWidth, u * 11.0f);
 
         float weatherBottom = top + drawWeatherCard(canvas, left, top, weatherWidth, u);
 
+        /* Карточка времени: часы сверху, день недели ниже с равными отступами,
+           дата внизу по центру. */
         float timeWidth = measureTimeCardWidth(u);
         drawTimeCard(canvas, right - timeWidth, top, timeWidth, u);
 
-        drawStatusPills(canvas, margin, weatherBottom + u * 0.40f, u);
+        /* Высота времени + отступ до таблеток. */
+        float timeCardHeight = timeWidth; // width is enough, height is inside drawTimeCard
+        drawStatusPills(canvas, margin, weatherBottom + timeCardHeight + u * 0.20f, u);
 
         if (this.showMoon) {
-            /* Луна размещаем под пилюлями, прижата к нижнему краю с запасом. */
-            float moonWidth = Math.min(u * 6.0f, weatherWidth * 0.62f);
+            float moonWidth = Math.min(u * 6.4f, weatherWidth * 0.66f);
             float moonHeight = moonWidth * 1.05f;
-            drawMoonCard(canvas, left, bottom - moonHeight - u * 0.30f, moonWidth, u);
+            drawMoonCard(canvas, left, bottom - moonHeight, moonWidth, u);
         }
         drawGearButton(canvas, right, bottom);
     }
@@ -1444,8 +1446,7 @@ public final class ClockView extends View {
         w = Math.max(w, this.cornerPaint.measureText("Воскресенье"));
         this.descriptionPaint.setTextSize(u * 0.45f);
         w = Math.max(w, this.descriptionPaint.measureText("00.00.0000"));
-        /* Минимальная ширина — чтобы цифры не были сжаты незачем. */
-        return Math.max(w, u * 14.0f) + u * 1.1f;
+        return w + u * 1.1f;
     }
 
     /* ---------- Пилюли Wi-Fi / батарея ---------- */
@@ -1453,7 +1454,8 @@ public final class ClockView extends View {
         if (!this.showWifi && !this.showBattery) {
             return;
         }
-        float pillHeight = u * 1.45f;
+        /* Таблетки ниже: 1.30u вместо 1.45u, чтобы меньше перекрывать погоду. */
+        float pillHeight = u * 1.30f;
         float textSize = u * 0.48f;
         this.cornerPaint.setTextSize(textSize);
         this.cornerPaint.setTextAlign(Paint.Align.LEFT);
@@ -1585,9 +1587,9 @@ public final class ClockView extends View {
         Paint.FontMetrics dateMetrics = this.descriptionPaint.getFontMetrics();
         float dateHeight = dateMetrics.descent - dateMetrics.ascent;
 
-        float gapTime = u * 0.22f;
-        float gapDay = u * 0.14f;
-        float cardHeight = pad * 2.0f + timeHeight + gapTime + dayHeight + gapDay + dateHeight;
+        float gap = u * 0.18f;
+        /* Высота карточки: падинг сверху + время + зазор + день недели + падинг + дата */
+        float cardHeight = pad * 2.0f + timeHeight + gap + dayHeight + gap + dateHeight;
         RectF card = new RectF(left, top, left + width, top + cardHeight);
         this.widgetFillPaint.setColor(withAlpha(-1, 10));
         this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 34));
@@ -1596,21 +1598,27 @@ public final class ClockView extends View {
         canvas.drawRoundRect(card, r, r, this.widgetBorderPaint);
 
         float textLeft = left + pad;
-        this.timePaint.setTextAlign(Paint.Align.LEFT);
-        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
-        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
-        this.timePaint.setColor(withAlpha(this.palette.getHourHand(), 245));
-        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 178));
-        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 128));
 
+        /* 1. Время — сверху по левому краю с отступом. */
+        this.timePaint.setTextAlign(Paint.Align.LEFT);
+        this.timePaint.setColor(withAlpha(this.palette.getHourHand(), 245));
         float lineTop = top + pad;
         canvas.drawText(this.cachedTimeText, textLeft, lineTop - timeMetrics.ascent,
                 this.timePaint);
-        lineTop += timeHeight + gapTime;
-        canvas.drawText(this.cachedWeekday, textLeft, lineTop - dayMetrics.ascent,
+
+        /* 2. День недели — ниже по центру с равными отступами по бокам. */
+        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
+        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 178));
+        float dayX = left + (width - pad * 2) / 2.0f;  // centered horizontally
+        lineTop = top + pad + timeHeight + gap;
+        canvas.drawText(this.cachedWeekday, dayX, lineTop - dayMetrics.ascent,
                 this.cornerPaint);
-        lineTop += dayHeight + gapDay;
-        canvas.drawText(this.cachedDateText, textLeft, lineTop - dateMetrics.ascent,
+
+        /* 3. Дата — внизу по центру. */
+        this.descriptionPaint.setTextAlign(Paint.Align.CENTER);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 128));
+        lineTop = top + pad + timeHeight + gap + dayHeight + gap;
+        canvas.drawText(this.cachedDateText, left + width / 2.0f, lineTop - dateMetrics.ascent,
                 this.descriptionPaint);
 
         this.timeHitRect.set(card);
