@@ -1,81 +1,70 @@
-"""Макет оверлеев 1:1 с ClockView.drawOverlays (unit-масштабирование).
+"""Макет оверлеев 1:1 с ClockView: u = min(W,H)/28, все размеры от u.
 
-python3 preview_overlays.py 2000x1200 1.0
+python3 preview_overlays.py 2000x1200 1.0 "Vladimir Tab"
 """
 import math
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
-spec = sys.argv[1] if len(sys.argv) > 1 else "1080x2400"
+spec = sys.argv[1] if len(sys.argv) > 1 else "2000x1200"
 W, H = (int(v) for v in spec.split("x"))
-DENS = float(sys.argv[2]) if len(sys.argv) > 2 else 2.625
-NAME = sys.argv[3] if len(sys.argv) > 3 else "Vladim..."
+DENS = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
+WIFI = sys.argv[3] if len(sys.argv) > 3 else "Vladimir Tab"
 
-BG_CENTER, BG_EDGE = (11, 18, 34), (3, 5, 11)
-TEXT = (232, 240, 255)
-ACCENT = (127, 176, 255)
-AMBER = (255, 196, 107)
-MUTED = (160, 175, 195)
+TEXT, ACCENT, AMBER, MUTED = (232, 240, 255), (127, 176, 255), (255, 196, 107), (160, 175, 195)
+BG_C, BG_E = (11, 18, 34), (3, 5, 11)
 
-
-def dp(v):
-    return v * DENS
+U = max(16 * DENS, min(W, H) / 28.0)
 
 
 def font(size, bold=False):
-    return ImageFont.truetype(FONT_BOLD if bold else FONT_PATH, max(6, int(size)))
+    return ImageFont.truetype(FONT_B if bold else FONT, max(6, int(round(size))))
 
 
-def metrics(f):
+def th(f):
     a, de = f.getmetrics()
-    return a, de
-
-
-def text_h(f):
-    a, de = metrics(f)
     return a + de
 
 
-def baseline(top, f):
-    a, _ = metrics(f)
+def bl(top, f):
+    a, _ = f.getmetrics()
     return top + a
 
 
-img = Image.new("RGB", (W, H), BG_EDGE)
+img = Image.new("RGB", (W, H), BG_E)
 d = ImageDraw.Draw(img)
 for i in range(220, 0, -1):
     t = i / 220
-    col = tuple(int(BG_EDGE[k] + (BG_CENTER[k] - BG_EDGE[k]) * (1 - t)) for k in range(3))
+    col = tuple(int(BG_E[k] + (BG_C[k] - BG_E[k]) * (1 - t)) for k in range(3))
     rad = 0.86 * max(W, H) * t
     d.ellipse([W / 2 - rad, H / 2 - rad, W / 2 + rad, H / 2 + rad], fill=col)
 
+landscape = W > H
 cx, cy = W / 2, H / 2
-radius = min(W, H) / 2 - dp(78)
-if radius < dp(60):
+radius = (min(W, H) / 2) - 78 * DENS
+if radius < 60 * DENS:
     radius = min(W, H) * 0.36
+radius = min(radius, (min(W, H) / 2) * 0.74)
+
 d.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], outline=ACCENT, width=4)
 for i in range(60):
     a = math.radians(i * 6 - 90)
     r1 = radius * (.94 if i % 5 else .88)
     d.line([cx + math.cos(a) * r1, cy + math.sin(a) * r1,
             cx + math.cos(a) * radius * .985, cy + math.sin(a) * radius * .985],
-           fill=(140, 180, 230), width=max(1, int(dp(1.3))))
-f_lab_dial = font(dp(26) * 1.6)
-f_maj_dial = font(dp(42) * 1.6, True)
+           fill=(140, 180, 230), width=max(1, int(1.3 * DENS)))
+f_lab = font(26 * DENS * 1.15)
+f_maj = font(42 * DENS * 1.15, True)
 for i in range(12):
     a = math.radians(i * 30 - 90)
     x, y = cx + math.cos(a) * radius * 1.13, cy + math.sin(a) * radius * 1.13
     d.text((x, y), "12" if i == 0 else str(i), fill=TEXT, anchor="mm",
-           font=f_maj_dial if i % 3 == 0 else f_lab_dial)
-for ang, ln, w in ((300, .78, 9), (32, .90, 6)):
-    a = math.radians(ang - 90)
-    d.line([cx, cy, cx + math.cos(a) * radius * ln, cy + math.sin(a) * radius * ln],
-           fill=TEXT, width=max(2, int(dp(w))))
-d.ellipse([cx - dp(11), cy - dp(11), cx + dp(11), cy + dp(11)], fill=ACCENT)
+           font=f_maj if i % 3 == 0 else f_lab)
+d.ellipse([cx - 11 * DENS, cy - 11 * DENS, cx + 11 * DENS, cy + 11 * DENS], fill=ACCENT)
 
 
 def ellipsize(text, f, maxw):
@@ -86,198 +75,166 @@ def ellipsize(text, f, maxw):
     return text + "…"
 
 
-def card(box, radius):
-    d.rounded_rectangle(box, radius=radius, fill=(18, 24, 38), outline=(52, 74, 104), width=2)
+def card(box, r):
+    d.rounded_rectangle(box, radius=r, fill=(18, 24, 38), outline=(52, 74, 104), width=2)
 
 
-def sun_icon(x, y, r, color=AMBER, w=2):
-    d.ellipse([x - r, y - r, x + r, y + r], outline=color, width=w)
+def sun_icon(x, y, r, w=2):
+    d.ellipse([x - r, y - r, x + r, y + r], outline=AMBER, width=w)
     for k in range(8):
         a = math.radians(k * 45)
         d.line([x + math.cos(a) * r * 1.5, y + math.sin(a) * r * 1.5,
-                x + math.cos(a) * r * 2.0, y + math.sin(a) * r * 2.0], fill=color, width=w)
+                x + math.cos(a) * r * 2.0, y + math.sin(a) * r * 2.0], fill=AMBER, width=w)
 
 
-def wifi_icon(x, y, r, w=2):
+def wifi_icon(x, y, r, w):
     for i in range(3):
         rr_ = r * (1 - 0.16 * i)
-        d.arc([x - rr_, y - rr_ + i * r * 0.2, x + rr_, y + rr_ * 1.6], -140, -40,
-              fill=ACCENT, width=w)
-    d.ellipse([x - r * .17, y + r * .55, x + r * .17, y + r * .55 + r * .34], fill=ACCENT)
+        d.arc([x - rr_, y - rr_ + i * r * 0.16, x + rr_, y + rr_ * 1.62 - i * r * 0.16],
+              -140, -40, fill=ACCENT, width=w)
+    d.ellipse([x - r * .17, y + r * .55, x + r * .17, y + r * .89], fill=ACCENT)
 
 
-def battery_icon(x, y, w, h, pct, lw=2):
-    d.rounded_rectangle([x, y, x + w, y + h], radius=h * .32, outline=(126, 227, 139), width=lw)
-    d.rounded_rectangle([x + w + h * .12, y + h * .28, x + w + h * .32, y + h * .72],
-                        radius=h * .12, fill=(126, 227, 139))
-    fillw = max(0, (w - h * .4) * pct / 100)
+def battery_icon(x, y, w, h, pct):
+    d.rounded_rectangle([x, y, x + w, y + h], radius=h * .32, outline=(126, 227, 139), width=2)
+    d.rounded_rectangle([x + w + 1.2 * DENS, y + h * .28, x + w + 3.2 * DENS, y + h * .72],
+                        radius=DENS, fill=(126, 227, 139))
+    fillw = max(0, (w - 3.2 * DENS) * pct / 100)
     if fillw:
-        d.rounded_rectangle([x + h * .2, y + h * .2, x + h * .2 + fillw, y + h * .8],
-                            radius=h * .22, fill=(126, 227, 139))
+        d.rounded_rectangle([x + 1.9 * DENS, y + 1.9 * DENS, x + 1.9 * DENS + fillw,
+                             y + h - 1.9 * DENS], radius=h * .2, fill=(126, 227, 139))
 
 
-# ---------------- drawOverlays ----------------
-landscape = W > H
-short_side = min(W, H)
-margin = max(dp(12), short_side * 0.018)
+margin = U * 0.55
 left, right = margin, W - margin
 top, bottom = margin, H - margin
-gap = margin * 0.9
-half = (right - left - gap) / 2
-card_width = min(half, W * (0.345 if landscape else 0.46))
 
+# --- погода ---
+weather_w = max(min(W * 0.33, U * 17.0), U * 11.0)
+pad = U * 0.6
+f_temp = font(U * 1.4, True)
+f_desc = font(U * 0.42)
+temp_h, line_h = th(f_temp), th(f_desc)
+icon = U * 1.0
+head = max(icon, temp_h)
+g = U * 0.14
+forecast_h = U * 1.7
+before_sun = U * 0.5
+sun_h = U * 1.75
+weather_h = pad * 2 + head + g + line_h + g + line_h + g + line_h + g + forecast_h + before_sun + sun_h
+card([left, top, left + weather_w, top + weather_h], U * 0.7)
 
-def weather_card(l, t, w):
-    unit = w / 20.0
-    pad = unit * 0.6
-    inner = w - pad * 2
-    pad_top, pad_bot = unit * 0.6, unit * 0.55
-    g = unit * 0.16
+y = top + pad
+sx, sy = left + pad + icon / 2, y + head / 2
+for i in range(3):
+    a = math.radians(i * 60)
+    d.line([sx - math.cos(a) * icon / 2.4, sy - math.sin(a) * icon / 2.4,
+            sx + math.cos(a) * icon / 2.4, sy + math.sin(a) * icon / 2.4],
+           fill=(200, 220, 240), width=3)
+d.text((left + pad + icon + U * .3, y + head / 2), "-4°", fill=TEXT, anchor="lm", font=f_temp)
+y += head + g
+d.text((left + pad, bl(y, f_desc)), "Снег", fill=(235, 242, 252), font=f_desc, anchor="ls")
+y += line_h + g
+d.text((left + pad, bl(y, f_desc)),
+       ellipsize("Солнечногорский р-н", f_desc, weather_w - pad * 2 - U * .6),
+       fill=MUTED, font=f_desc, anchor="ls")
+y += line_h + g
+d.text((left + pad, bl(y, f_desc)), "Макс -1°  Мин -5°", fill=(200, 214, 232), font=f_desc, anchor="ls")
+y += line_h + g
 
-    f_temp = font(unit * 2.15, True)
-    f_desc = font(unit * 0.62)
-    temp_h = text_h(f_temp)
-    line_h = text_h(f_desc)
-    icon = unit * 1.25
-    head = max(icon, temp_h)
-    forecast_h = unit * 2.35
-    before_sun = unit * 0.5
-    sun_h = unit * 1.9
-    content = (head + g + line_h + g + line_h + g + line_h
-               + g + forecast_h + before_sun + sun_h)
-    ch = pad_top + content + pad_bot
-    card([l, t, l + w, t + ch], unit * 0.75)
+inner = weather_w - pad * 2
+col = min(U * 2.7, inner / 4)
+block_w = col * 4
+bx = left + pad + (inner - block_w) / 2
+f_lab, f_val = font(U * .38), font(U * .4)
+lab_h, val_h = th(f_lab), th(f_val)
+icon_s = max(min(U * .72, forecast_h - lab_h - val_h - U * .14), U * .3)
+for i in range(4):
+    ccx = bx + col * i + col / 2
+    d.text((ccx, bl(y, f_lab)), ["Ср", "Чт", "Пт", "Сб"][i], fill=MUTED, font=f_lab, anchor="ms")
+    yy = y + lab_h + U * .05
+    d.ellipse([ccx - icon_s / 2, yy, ccx + icon_s / 2, yy + icon_s],
+              outline=(200, 220, 240), width=max(2, int(U * .05)))
+    d.text((ccx, bl(yy + icon_s + U * .04, f_val)), f"{1 - i}° -{5 + i}°",
+           fill=TEXT, font=f_val, anchor="ms")
+y += forecast_h + g + before_sun
 
-    y = t + pad_top
-    sx, sy = l + pad + icon / 2, y + head / 2
-    for i in range(3):
-        a = math.radians(i * 60)
-        d.line([sx - math.cos(a) * icon / 2.4, sy - math.sin(a) * icon / 2.4,
-                sx + math.cos(a) * icon / 2.4, sy + math.sin(a) * icon / 2.4],
-               fill=(200, 220, 240), width=max(2, int(unit * 0.12)))
-    d.text((l + pad + icon + unit * 0.3, y + head / 2), "-3°", fill=TEXT, anchor="lm", font=f_temp)
-    y += head + g
+f_lab2, f_val2 = font(U * .38), font(U * .55, True)
+lab2 = th(f_lab2)
+center = left + pad + inner / 2
+d.text((left + pad, bl(y, f_lab2)), "Восход", fill=MUTED, font=f_lab2, anchor="ls")
+d.text((left + pad, bl(y + lab2 + U * .08, f_val2)), "08:50", fill=ACCENT, font=f_val2, anchor="ls")
+d.text((left + pad + inner, bl(y, f_lab2)), "Закат", fill=MUTED, font=f_lab2, anchor="rs")
+d.text((left + pad + inner, bl(y + lab2 + U * .08, f_val2)), "15:56", fill=TEXT, font=f_val2, anchor="rs")
+sun_icon(center, y + lab2 / 2, U * .5 * .17, w=max(2, int(U * .06)))
+bar_y = y + lab2 + U * 1.0
+for k in range(120):
+    t2 = k / 119
+    c = tuple(int(ACCENT[j] * (1 - t2) + AMBER[j] * t2) for j in range(3))
+    d.line([left + pad + inner * t2, bar_y, left + pad + inner * (t2 + 1 / 119), bar_y],
+           fill=c, width=max(2, int(U * .08)))
 
-    d.text((l + pad, baseline(y, f_desc)), "Снег", fill=(235, 242, 252), font=f_desc, anchor="ls")
-    y += line_h + g
-    d.text((l + pad, baseline(y, f_desc)),
-           ellipsize("Солнечногорский р-н", f_desc, inner - unit * 1.4),
-           fill=MUTED, font=f_desc, anchor="ls")
-    y += line_h + g
-    d.text((l + pad, baseline(y, f_desc)), "Макс -1°  Мин -5°",
-           fill=(200, 214, 232), font=f_desc, anchor="ls")
-    y += line_h + g
+# --- время: по содержимому ---
+f_time = font(U * 1.6, True)
+f_day = font(U * .52)
+f_date = font(U * .45)
+w_time = max(d.textlength("00:00", font=f_time), d.textlength("Воскресенье", font=f_day),
+             d.textlength("00.00.0000", font=f_date)) + U * 1.1
+th_t, dh, dath = th(f_time), th(f_day), th(f_date)
+time_h = pad * 2 + th_t + U * .22 + dh + U * .14 + dath
+tl = right - w_time
+card([tl, top, right, top + time_h], U * 0.7)
+line = top + pad
+d.text((tl + pad, bl(line, f_time)), "18:27", fill=TEXT, font=f_time, anchor="ls")
+line += th_t + U * .22
+d.text((tl + pad, bl(line, f_day)), "Среда", fill=(200, 212, 230), font=f_day, anchor="ls")
+line += dh + U * .14
+d.text((tl + pad, bl(line, f_date)), "09.12.2026", fill=MUTED, font=f_date, anchor="ls")
 
-    col = min(unit * 2.0, inner / 4)
-    block_w = col * 4
-    block_left = l + pad + (inner - block_w) / 2
-    f_lab, f_val = font(unit * 0.43), font(unit * 0.46)
-    lab_h, val_h = text_h(f_lab), text_h(f_val)
-    icon_s = min(unit * 0.82, forecast_h - lab_h - val_h - unit * 0.25)
-    yy = y
-    for i in range(4):
-        ccx = block_left + col * i + col / 2
-        d.text((ccx, baseline(yy, f_lab)), ["Ср", "Чт", "Пт", "Сб"][i],
-               fill=MUTED, font=f_lab, anchor="ms")
-        yy2 = yy + lab_h + unit * 0.08
-        d.ellipse([ccx - icon_s / 2, yy2, ccx + icon_s / 2, yy2 + icon_s],
-                  outline=(200, 220, 240), width=2)
-        d.text((ccx, baseline(yy2 + icon_s + unit * 0.06, f_val)), f"{1 - i}° -{5 + i}°",
-               fill=TEXT, font=f_val, anchor="ms")
-    y += forecast_h + g + before_sun
+# --- пилюли ---
+ph = U * 1.45
+f_pill = font(U * .48)
+text_top_off = (ph - th(f_pill)) / 2
+pill_y = top + weather_h + U * .45
+txt_w = min(d.textlength(WIFI, font=f_pill), W * 0.30)
+pw = U * 1.9 + txt_w + U * .7
+d.rounded_rectangle([left, pill_y, left + pw, pill_y + ph], radius=ph / 2, fill=(18, 24, 38),
+                    outline=(52, 74, 104), width=2)
+wifi_icon(left + U * .72, pill_y + ph / 2, U * .46, max(2, int(U * .07)))
+d.text((left + U * 1.55, bl(pill_y + text_top_off, f_pill)), ellipsize(WIFI, f_pill, txt_w),
+       fill=TEXT, font=f_pill, anchor="ls")
 
-    f_lab2, f_val2 = font(unit * 0.43), font(unit * 0.58, True)
-    lab2 = text_h(f_lab2)
-    center = l + pad + inner / 2
-    d.text((l + pad, baseline(y, f_lab2)), "Восход", fill=MUTED, font=f_lab2, anchor="ls")
-    d.text((l + pad, baseline(y + lab2 + unit * 0.12, f_val2)), "08:50",
-           fill=ACCENT, font=f_val2, anchor="ls")
-    d.text((l + pad + inner, baseline(y, f_lab2)), "Закат", fill=MUTED, font=f_lab2, anchor="rs")
-    d.text((l + pad + inner, baseline(y + lab2 + unit * 0.08, f_val2)), "15:56",
-           fill=TEXT, font=f_val2, anchor="rs")
-    sun_icon(center, y + lab2 / 2, unit * 0.62 * .17, w=max(2, int(unit * .07)))
-    bar_y = y + lab2 + unit * 0.85
-    for k in range(120):
-        t2 = k / 119
-        c = (int(ACCENT[0] * (1 - t2) + AMBER[0] * t2),
-             int(ACCENT[1] * (1 - t2) + AMBER[1] * t2),
-             int(ACCENT[2] * (1 - t2) + AMBER[2] * t2))
-        d.line([l + pad + inner * t2, bar_y, l + pad + inner * (t2 + 1 / 119), bar_y],
-               fill=c, width=max(2, int(unit * .1)))
-    return ch
+bpw = U * 1.9 + d.textlength("100%", font=f_pill) + U * .7
+bx0 = right - bpw
+d.rounded_rectangle([bx0, pill_y, right, pill_y + ph], radius=ph / 2, fill=(18, 24, 38),
+                    outline=(52, 74, 104), width=2)
+battery_icon(bx0 + U * .65, pill_y + ph * .3, U * .95, U * .5, 93)
+d.text((bx0 + U * 1.6, bl(pill_y + text_top_off, f_pill)), "93%",
+       fill=TEXT, font=f_pill, anchor="ls")
 
+# --- луна ---
+moon_w = min(U * 6.4, weather_w * 0.66)
+moon_h = moon_w * 1.05
+mt = bottom - moon_h
+card([left, mt, left + moon_w, mt + moon_h], U * 0.7)
+ms = min(moon_w * .46, U * 2.0)
+mcx, mcy = left + moon_w / 2, mt + U * .65 + ms / 2
+d.ellipse([mcx - ms / 2, mcy - ms / 2, mcx + ms / 2, mcy + ms / 2], fill=(52, 60, 78))
+d.pieslice([mcx - ms / 2, mcy - ms / 2, mcx + ms / 2, mcy + ms / 2], 90, 270,
+           fill=(232, 240, 255))
+f_n, f_dt = font(U * .46), font(U * .36)
+inner_m = moon_w - U * .7
+nt = mcy + ms / 2 + U * .3
+d.text((mcx, bl(nt, f_n)), ellipsize("Новолуние", f_n, inner_m), fill=TEXT, font=f_n, anchor="ms")
+d.text((mcx, bl(nt + th(f_n) + U * .1, f_dt)),
+       ellipsize("0% · полнолуние 15 дн.", f_dt, inner_m), fill=MUTED, font=f_dt, anchor="ms")
 
-def time_card(l, t, w):
-    unit = w / 20.0
-    pad = unit * 0.6
-    f_time = font(unit * 2.8, True)
-    f_day, f_date = font(unit * 0.72), font(unit * 0.62)
-    th, dh, dath = text_h(f_time), text_h(f_day), text_h(f_date)
-    ch = pad * 2 + th + unit * 0.16 + dh + unit * 0.1 + dath
-    card([l, t, l + w, t + ch], unit * 0.75)
-    line = t + pad
-    d.text((l + pad, baseline(line, f_time)), "17:11", fill=TEXT, font=f_time, anchor="ls")
-    line += th + unit * 0.16
-    d.text((l + pad, baseline(line, f_day)), "Среда", fill=(200, 212, 230), font=f_day, anchor="ls")
-    line += dh + unit * 0.1
-    d.text((l + pad, baseline(line, f_date)), "09.12.2026", fill=MUTED, font=f_date, anchor="ls")
-    return ch
-
-
-def status_pills(m, name, pill_top):
-    unit = max(dp(12), min(W, H) / 62.0)
-    ph = unit * 2.2
-    f = font(unit * 0.88)
-    wifi_w = min(W * 0.30, unit * 3.2 + d.textlength(name, font=f))
-    bat_w = unit * 5.6
-    le, re = m, W - m
-
-    d.rounded_rectangle([le, pill_top, le + wifi_w, pill_top + ph], radius=ph / 2,
-                        fill=(18, 24, 38), outline=(52, 74, 104), width=2)
-    wifi_icon(le + unit, pill_top + ph / 2, unit * 0.84, w=max(2, int(unit * .12)))
-    d.text((le + unit * 2.1, pill_top + ph / 2), ellipsize(name, f, wifi_w - unit * 2.7),
-           fill=TEXT, anchor="lm", font=f)
-
-    d.rounded_rectangle([re - bat_w, pill_top, re, pill_top + ph], radius=ph / 2,
-                        fill=(18, 24, 38), outline=(52, 74, 104), width=2)
-    battery_icon(re - bat_w + unit * .85, pill_top + unit * .68,
-                 unit * 1.65, unit * .9, 100, lw=max(2, int(unit * .1)))
-    d.text((re - bat_w + unit * 2.9, pill_top + ph / 2), "100%",
-           fill=TEXT, anchor="lm", font=f)
-
-
-def moon_card(l, t, w):
-    unit = w / 8.6
-    ph = unit * 4.9
-    card([l, t, l + w, t + ph], unit * 1.0)
-    size = unit * 1.75
-    mcx, mcy = l + w / 2, t + unit * 0.55 + size / 2
-    d.ellipse([mcx - size / 2, mcy - size / 2, mcx + size / 2, mcy + size / 2], fill=(52, 60, 78))
-    d.pieslice([mcx - size / 2, mcy - size / 2, mcx + size / 2, mcy + size / 2],
-               90, 270, fill=(232, 240, 255))
-    f_name, f_det = font(unit * 0.72), font(unit * 0.56)
-    inner = w - unit * 1.1
-    name_top = mcy + size / 2 + unit * 0.3
-    d.text((mcx, baseline(name_top, f_name)), ellipsize("Новолуние", f_name, inner),
-           fill=TEXT, font=f_name, anchor="ms")
-    det_top = name_top + text_h(f_name) + unit * 0.16
-    d.text((mcx, baseline(det_top, f_det)),
-           ellipsize("0% · полнолуние 15 дн.", f_det, inner), fill=MUTED, font=f_det, anchor="ms")
-
-
-wb = weather_card(left, top, card_width)
-tb = time_card(right - card_width, top, card_width)
-status_pills(margin, NAME, top + max(wb, tb) + margin * 0.6)
-
-moon_w = min(card_width * 0.52, W * 0.13)
-moon_card(left, bottom - moon_w * 0.92, moon_w)
-
-gs = max(dp(14), min(W, H) / 90.0)
-gx, gy = right - gs * 2, bottom - dp(56)
+gs = max(14 * DENS, min(W, H) / 90)
+gx, gy = right - 14 * DENS, bottom - 56 * DENS
 d.ellipse([gx - gs, gy - gs, gx + gs, gy + gs], outline=(150, 170, 200), width=3)
 
 name = "preview-landscape.png" if landscape else "preview-portrait.png"
 img.save(name)
 img.resize((W // 2, H // 2), Image.LANCZOS).save(name.replace(".png", "-small.png"))
-print(name, "size", (W, H), "card", round(card_width), "px", "unit@weather",
-      round(card_width / 21.0, 1), "px")
+print(name, (W, H), "U", round(U, 1), "weather", round(weather_w), "x", round(weather_h),
+      "time", round(w_time), "x", round(time_h), "radius", round(radius))
