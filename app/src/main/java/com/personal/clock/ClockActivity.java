@@ -47,6 +47,7 @@ public final class ClockActivity extends Activity {
     private boolean locationResolved;
     private boolean refreshPending;
     private WeatherHelper weatherHelper;
+    private SystemStatus systemStatus;
     final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService background = Executors.newSingleThreadExecutor();
     private final Runnable ipLocationFallback = new Runnable() { // from class: com.personal.clock.ClockActivity$$ExternalSyntheticLambda1
@@ -175,27 +176,31 @@ public final class ClockActivity extends Activity {
                 ClockActivity.this.refreshLocation();
             }
         });
-        this.weatherHelper = new WeatherHelper(new Function2<Float, Integer, Unit>() { // from class: com.personal.clock.ClockActivity.onCreate.4
-
-            @Override // kotlin.jvm.functions.Function2
-            public /* bridge */ /* synthetic */ Unit invoke(Float f, Integer num) {
-                invoke2(f, num);
-                return Unit.INSTANCE;
-            }
-
-            /* JADX INFO: renamed from: invoke, reason: avoid collision after fix types in other method */
-            public final void invoke2(Float temperature, Integer code) {
-                if (temperature != null || code != null) {
-                    ClockView clockView5 = ClockActivity.this.clockView;
-                    if (clockView5 == null) {
-                        Intrinsics.throwUninitializedPropertyAccessException("clockView");
-                        clockView5 = null;
-                    }
-                    clockView5.setWeather(temperature, code);
+        this.weatherHelper = new WeatherHelper(new WeatherHelper.Callback() {
+            @Override
+            public void onWeather(WeatherData data) {
+                ClockView clockView5 = ClockActivity.this.clockView;
+                if (clockView5 == null) {
+                    Intrinsics.throwUninitializedPropertyAccessException("clockView");
+                    clockView5 = null;
+                }
+                if (data != null) {
+                    clockView5.setWeatherData(data);
                 }
                 if (ClockActivity.this.refreshPending) {
                     ClockActivity.this.finishRefresh();
                 }
+            }
+        });
+        this.systemStatus = new SystemStatus(this, new SystemStatus.Callback() {
+            @Override
+            public void onStatus(String wifiName, int batteryPercent, boolean charging) {
+                ClockView clockView = ClockActivity.this.clockView;
+                if (clockView == null) {
+                    Intrinsics.throwUninitializedPropertyAccessException("clockView");
+                    clockView = null;
+                }
+                clockView.setSystemStatus(wifiName, batteryPercent, charging);
             }
         });
         this.ipLocationHelper = new IpLocationHelper(new Function3<Double, Double, String, Unit>() { // from class: com.personal.clock.ClockActivity.onCreate.5
@@ -223,8 +228,22 @@ public final class ClockActivity extends Activity {
         if (LocationHelper.INSTANCE.hasPermission(this)) {
             startLocation();
         } else {
-            requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, LOCATION_REQUEST_CODE);
+            requestPermissions(locationPermissions(), LOCATION_REQUEST_CODE);
         }
+    }
+
+    /* На Android 13+ имя Wi-Fi-сети требует NEARBY_WIFI_DEVICES —
+       спрашиваем при первом запуске (пользователь не вводит ничего вручную). */
+    private String[] locationPermissions() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return new String[]{
+                    "android.permission.ACCESS_FINE_LOCATION",
+                    "android.permission.ACCESS_COARSE_LOCATION",
+                    "android.permission.NEARBY_WIFI_DEVICES"};
+        }
+        return new String[]{
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION"};
     }
 
     @Override // android.app.Activity
@@ -435,6 +454,19 @@ public final class ClockActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyBirthDate();
+        SystemStatus status = this.systemStatus;
+        if (status != null) {
+            status.start();
+        }
+    }
+
+    @Override // android.app.Activity
+    protected void onPause() {
+        SystemStatus status = this.systemStatus;
+        if (status != null) {
+            status.stop();
+        }
+        super.onPause();
     }
 
     private final void applyBirthDate() {
@@ -472,6 +504,10 @@ public final class ClockActivity extends Activity {
 
     @Override // android.app.Activity
     protected void onDestroy() {
+        SystemStatus status = this.systemStatus;
+        if (status != null) {
+            status.stop();
+        }
         LocationHelper locationHelper = this.locationHelper;
         if (locationHelper != null) {
             locationHelper.stop();

@@ -53,6 +53,12 @@ public final class ClockView extends View {
     public static final String MIRROR_KEY_BRIGHTNESS = "mirror_brightness";
     public static final String MIRROR_KEY_SATURATION = "mirror_saturation";
     public static final String MIRROR_KEY_HUE = "mirror_hue";
+    /* Тумблеры виджетов (настройки → «Виджеты»). */
+    public static final String WIDGET_WIFI = "widget_wifi";
+    public static final String WIDGET_BATTERY = "widget_battery";
+    public static final String WIDGET_MOON = "widget_moon";
+    public static final String WIDGET_FORECAST = "widget_forecast";
+    public static final String WIDGET_SUN = "widget_sun";
     public static final String THEME_KEY_THEME = "theme";
 
     private final Paint accentTickPaint;
@@ -134,6 +140,27 @@ public final class ClockView extends View {
     private String sunsetText;
     private Float temperature;
     private final Paint temperaturePaint;
+    /* Новые данные оверлеев. */
+    private WeatherData weather;
+    private String cityName = "";
+    private String wifiName = "Wi-Fi";
+    private int batteryPercent = -1;
+    private boolean batteryCharging;
+    private final RectF cityHitRect;
+    private final RectF moonHitRect;
+    private boolean showWifi = true;
+    private boolean showBattery = true;
+    private boolean showMoon = true;
+    private boolean showForecast = true;
+    private boolean showSun = true;
+    /* Кэш текстов и фазы Луны: onDraw вызывается каждый кадр (~60/с),
+       а форматирование даты и расчёт фазы нужны раз в минуту/полчаса. */
+    private long clockCacheMinute = -1L;
+    private String cachedTimeText = "--:--";
+    private String cachedWeekday = "";
+    private String cachedDateText = "";
+    private long moonCacheStamp = -1L;
+    private Moon cachedMoon;
     private final Paint tickPaint;
     private final Paint timePaint;
     private Integer weatherCode;
@@ -292,6 +319,8 @@ public final class ClockView extends View {
         $this$iconPaint_u24lambda_u2423.setStrokeJoin(Paint.Join.ROUND);
         this.iconPaint = $this$iconPaint_u24lambda_u2423;
         this.timeHitRect = new RectF();
+        this.cityHitRect = new RectF();
+        this.moonHitRect = new RectF();
         Paint $this$mirrorTintPaint_u24lambda_u2425 = new Paint(1);
         $this$mirrorTintPaint_u24lambda_u2425.setStyle(Paint.Style.FILL);
         this.mirrorTintPaint = $this$mirrorTintPaint_u24lambda_u2425;
@@ -548,11 +577,32 @@ public final class ClockView extends View {
             }
         }
         this.locationText = coordinates;
+        this.cityName = name != null && !StringsKt.isBlank(name) ? name : "";
     }
 
     public final void setWeather(Float temperature, Integer weatherCode) {
         this.temperature = temperature;
         this.weatherCode = weatherCode;
+    }
+
+    /** Полные данные погоды (включая макс/мин, прогноз, восход/закат). */
+    public final void setWeatherData(WeatherData data) {
+        this.weather = data;
+        if (data != null) {
+            this.temperature = data.temperature;
+            this.weatherCode = data.weatherCode;
+        }
+    }
+
+    /** Название Wi-Fi-сети и заряд батареи для верхних пилюль. */
+    public final void setSystemStatus(String wifiName, int batteryPercent, boolean charging) {
+        this.wifiName = wifiName == null ? "Wi-Fi" : wifiName;
+        this.batteryPercent = batteryPercent;
+        this.batteryCharging = charging;
+    }
+
+    public final boolean isCityTapped(float x, float y) {
+        return this.cityHitRect.contains(x, y);
     }
 
     public final void setLocationUnavailable() {
@@ -582,6 +632,11 @@ public final class ClockView extends View {
         this.mirrorSaturation = prefs.getInt(MIRROR_KEY_SATURATION, 100);
         this.mirrorHue = prefs.getInt(MIRROR_KEY_HUE, 0);
         this.themeName = prefs.getString(THEME_KEY_THEME, "auto");
+        this.showWifi = prefs.getBoolean(WIDGET_WIFI, true);
+        this.showBattery = prefs.getBoolean(WIDGET_BATTERY, true);
+        this.showMoon = prefs.getBoolean(WIDGET_MOON, true);
+        this.showForecast = prefs.getBoolean(WIDGET_FORECAST, true);
+        this.showSun = prefs.getBoolean(WIDGET_SUN, true);
     }
 
     private final void maybeReloadMirrorPrefs() {
@@ -667,7 +722,7 @@ public final class ClockView extends View {
                     this.timePressed = true;
                     return true;
                 }
-                if (this.locationHitRect.contains(ex, ey)) {
+                if (this.cityHitRect.contains(ex, ey)) {
                     this.locationPressed = true;
                     return true;
                 }
@@ -679,7 +734,7 @@ public final class ClockView extends View {
                 if (this.timePressed && !this.timeHitRect.contains(ex, ey)) {
                     this.timePressed = false;
                 }
-                if (this.locationPressed && !this.locationHitRect.contains(ex, ey)) {
+                if (this.locationPressed && !this.cityHitRect.contains(ex, ey)) {
                     this.locationPressed = false;
                 }
                 break;
@@ -705,7 +760,7 @@ public final class ClockView extends View {
                 }
                 if (this.locationPressed) {
                     this.locationPressed = false;
-                    if (this.locationHitRect.contains(ex, ey)) {
+                    if (this.cityHitRect.contains(ex, ey)) {
                         Function0<Unit> function1 = this.locationRefreshClickListener;
                         if (function1 != null) {
                             function1.invoke();
@@ -1320,46 +1375,531 @@ public final class ClockView extends View {
         canvas.drawCircle(this.centerX, this.centerY, dp(3.5f), this.hubInnerPaint);
     }
 
+    // ================= перерисованные оверлеи =================
+
     private final void drawOverlays(Canvas canvas) {
-        float margin = dp(24.0f);
+        boolean wide = getWidth() >= dp(600.0f);
+        float margin = dp(wide ? 20.0f : 12.0f);
         float left = this.safeLeft + margin;
+        float right = getWidth() - this.safeRight - margin;
         float top = this.safeTop + margin;
-        float right = this.safeRight + margin;
-        float bottom = this.safeBottom + margin;
-        this.cornerPaint.setColor(this.palette.getText());
-        this.cornerPaint.setTextSize(dp(20.0f));
-        drawWeatherWidget(canvas, left, top);
-        drawTimeWidget(canvas, getWidth() - right, top);
-        float bottomBaseline = getHeight() - bottom;
-        String sunText = "Восход " + this.sunriseText + " · Закат " + this.sunsetText;
-        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(this.locationText, left, bottomBaseline, this.cornerPaint);
-        float locationWidth = this.cornerPaint.measureText(this.locationText);
-        Paint.FontMetrics locationMetrics = this.cornerPaint.getFontMetrics();
-        this.locationHitRect.set(left - dp(8.0f), (locationMetrics.ascent + bottomBaseline) - dp(8.0f), left + locationWidth + dp(8.0f), locationMetrics.descent + bottomBaseline + dp(8.0f));
-        if (this.locationRefreshing) {
-            float iconRadius = dp(9.0f);
-            float iconCy = bottomBaseline - ((locationMetrics.ascent + locationMetrics.descent) / 2.0f);
-            float iconCx = left + locationWidth + dp(22.0f);
-            float maxCx = ((getWidth() - this.safeRight) - margin) - iconRadius;
-            if (iconCx > maxCx) {
-                iconCx = maxCx;
-            }
-            drawRefreshIcon(canvas, iconCx, iconCy, iconRadius);
+        float bottom = getHeight() - this.safeBottom - margin;
+
+        float gap = dp(wide ? 18.0f : 8.0f);
+        float cardWidth = (right - left - gap) / 2.0f;
+        drawWeatherCard(canvas, left, top, cardWidth);
+        drawTimeCard(canvas, right - cardWidth, top, cardWidth);
+
+        drawStatusPills(canvas, margin);
+
+        if (this.showMoon) {
+            float moonHeight = dp(62.0f);
+            float moonWidth = Math.min(cardWidth * 1.38f, (right - left) - dp(56.0f));
+            drawMoonCard(canvas, left, bottom - moonHeight, moonWidth);
         }
-        if (this.hasSunTimes) {
-            this.cornerPaint.setColor(withAlpha(this.palette.getText(), (int) (Color.alpha(this.palette.getText()) * 0.8f)));
-            this.cornerPaint.setTextSize(dp(16.0f));
-            if (getWidth() < dp(600.0f)) {
-                canvas.drawText(sunText, left, bottomBaseline - dp(26.0f), this.cornerPaint);
-            } else {
-                this.cornerPaint.setTextAlign(Paint.Align.RIGHT);
-                canvas.drawText(sunText, getWidth() - right, bottomBaseline, this.cornerPaint);
-            }
-        }
-        drawGearButton(canvas, getWidth() - right, bottomBaseline);
+        drawGearButton(canvas, right, bottom);
     }
 
+    /* Кнопка обновления геолокации: тап по городу в карточке погоды. */
+    private final void drawRefreshAt(Canvas canvas, float cx, float cy, float radius) {
+        if (this.locationRefreshing) {
+            drawRefreshIcon(canvas, cx, cy, radius);
+        }
+    }
+
+    /* ---------- Пилюли Wi-Fi / батарея у плеч диска ---------- */
+
+    /* Пилюли стоят в свободных полях слева и справа на уровне верхней
+       трети диска (R*0.72 от центра) — там круг уже, и они не задевают
+       ни цифры, ни карточки. */
+    private final void drawStatusPills(Canvas canvas, float margin) {
+        if (!this.showWifi && !this.showBattery) {
+            return;
+        }
+        float pillHeight = dp(28.0f);
+        float pillWidth = dp(84.0f);
+        float shoulder = this.centerY - this.radius * 0.72f;
+        float pillY = shoulder - pillHeight / 2.0f;
+
+        this.widgetFillPaint.setColor(withAlpha(-1, 18));
+        this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 46));
+
+        this.cornerPaint.setTextSize(dp(11.0f));
+        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
+        Paint.FontMetrics fm = this.cornerPaint.getFontMetrics();
+        float textBase = pillY + pillHeight / 2.0f - ((fm.ascent + fm.descent) / 2.0f);
+
+        float leftEdge = this.safeLeft + margin;
+        float rightEdge = getWidth() - this.safeRight - margin;
+
+        // Wi-Fi слева
+        if (this.showWifi) {
+        RectF wifiPill = new RectF(leftEdge, pillY, leftEdge + pillWidth, pillY + pillHeight);
+        canvas.drawRoundRect(wifiPill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetFillPaint);
+        canvas.drawRoundRect(wifiPill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetBorderPaint);
+        this.iconPaint.setColor(withAlpha(this.palette.getAccent(), 230));
+        this.iconPaint.setStrokeWidth(dp(1.7f));
+        drawWifiIcon(canvas, wifiPill.left + dp(12.0f), pillY + pillHeight / 2.0f, dp(10.0f));
+        this.cornerPaint.setColor(withAlpha(this.palette.getText(), 225));
+        canvas.drawText(ellipsize(this.wifiName, this.cornerPaint, pillWidth - dp(40.0f)),
+                wifiPill.left + dp(26.0f), textBase, this.cornerPaint);
+        }
+
+        // батарея справа
+        if (!this.showBattery) {
+            return;
+        }
+        RectF batteryPill = new RectF(rightEdge - pillWidth, pillY, rightEdge, pillY + pillHeight);
+        canvas.drawRoundRect(batteryPill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetFillPaint);
+        canvas.drawRoundRect(batteryPill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetBorderPaint);
+        int batteryColor = batteryColor(this.batteryPercent);
+        drawBatteryIcon(canvas, batteryPill.left + dp(10.0f), pillY + dp(8.5f),
+                dp(19.0f), dp(11.0f), batteryColor);
+        this.cornerPaint.setColor(withAlpha(this.palette.getText(), 225));
+        canvas.drawText(this.batteryPercent >= 0 ? this.batteryPercent + "%" : "--",
+                batteryPill.left + dp(34.0f), textBase, this.cornerPaint);
+    }
+
+    private final int batteryColor(int percent) {
+        if (this.batteryCharging) {
+            return Color.rgb(126, 227, 139);
+        }
+        if (percent < 0) {
+            return withAlpha(this.palette.getText(), 200);
+        }
+        if (percent <= 15) {
+            return Color.rgb(255, 110, 110);
+        }
+        return withAlpha(this.palette.getText(), 235);
+    }
+
+    private final void drawWifiIcon(Canvas canvas, float cx, float topC, float r) {
+        for (int i = 0; i < 3; i++) {
+            RectF arc = new RectF(cx - r, topC - r * (1.0f - 0.16f * i),
+                    cx + r, topC + r * (1.0f + 0.62f - 0.16f * i));
+            canvas.drawArc(arc, -140.0f, 100.0f, false, this.iconPaint);
+        }
+        Paint.Style old = this.iconPaint.getStyle();
+        this.iconPaint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(cx, topC + r * 0.72f, r * 0.17f, this.iconPaint);
+        this.iconPaint.setStyle(old);
+    }
+
+    private final void drawBatteryIcon(Canvas canvas, float left, float top, float width,
+                                       float height, int color) {
+        this.iconPaint.setColor(color);
+        this.iconPaint.setStyle(Paint.Style.STROKE);
+        this.iconPaint.setStrokeWidth(dp(1.4f));
+        RectF body = new RectF(left, top, left + width, top + height);
+        float radius = height * 0.32f;
+        canvas.drawRoundRect(body, radius, radius, this.iconPaint);
+        this.iconPaint.setStyle(Paint.Style.FILL);
+        float nubW = dp(2.4f);
+        canvas.drawRoundRect(new RectF(left + width + dp(1.4f), top + height * 0.28f,
+                left + width + dp(1.4f) + nubW, top + height * 0.72f),
+                nubW, nubW, this.iconPaint);
+        if (this.batteryPercent >= 0) {
+            float inset = dp(2.2f);
+            float fillW = Math.max(0.0f, (width - 2 * inset) * (this.batteryPercent / 100.0f));
+            if (fillW > 0.0f) {
+                canvas.drawRoundRect(new RectF(left + inset, top + inset,
+                                left + inset + fillW, top + height - inset),
+                        radius * 0.7f, radius * 0.7f, this.iconPaint);
+            }
+        }
+        this.iconPaint.setStyle(Paint.Style.STROKE);
+    }
+
+    /* Тексты времени обновляем раз в минуту, а не на каждом кадре. */
+    private final void refreshClockCache() {
+        long now = System.currentTimeMillis();
+        long minute = now / 60_000L;
+        if (minute == this.clockCacheMinute) {
+            return;
+        }
+        this.clockCacheMinute = minute;
+        LocalTime time = LocalTime.now();
+        LocalDate date = LocalDate.now();
+        this.cachedTimeText = String.format(Locale.getDefault(), "%02d:%02d",
+                time.getHour(), time.getMinute());
+        String weekday = DateTimeFormatter.ofPattern("EEEE", new Locale("ru")).format(date);
+        if (!weekday.isEmpty()) {
+            weekday = weekday.substring(0, 1).toUpperCase() + weekday.substring(1);
+        }
+        this.cachedWeekday = weekday;
+        this.cachedDateText = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.getDefault())
+                .format(date);
+    }
+
+    /* ---------- Карточка времени ---------- */
+    private final void drawTimeCard(Canvas canvas, float left, float top, float width) {
+        refreshClockCache();
+        String timeText = this.cachedTimeText;
+        String weekday = this.cachedWeekday;
+        String dateText = this.cachedDateText;
+
+        float pad = dp(12.0f);
+        this.timePaint.setTextSize(dp(width >= dp(240.0f) ? 44.0f : 34.0f));
+        this.cornerPaint.setTextSize(dp(15.0f));
+        this.descriptionPaint.setTextSize(dp(13.0f));
+        Paint.FontMetrics timeMetrics = this.timePaint.getFontMetrics();
+        float timeHeight = timeMetrics.descent - timeMetrics.ascent;
+        Paint.FontMetrics dayMetrics = this.cornerPaint.getFontMetrics();
+        float dayHeight = dayMetrics.descent - dayMetrics.ascent;
+        Paint.FontMetrics dateMetrics = this.descriptionPaint.getFontMetrics();
+        float dateHeight = dateMetrics.descent - dateMetrics.ascent;
+
+        float cardHeight = pad * 2.0f + timeHeight + dp(2.0f) + dayHeight + dp(2.0f) + dateHeight;
+        RectF card = new RectF(left, top, left + width, top + cardHeight);
+        this.widgetFillPaint.setColor(withAlpha(-1, 10));
+        this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 34));
+        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetFillPaint);
+        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetBorderPaint);
+
+        float textLeft = left + pad;
+        this.timePaint.setTextAlign(Paint.Align.LEFT);
+        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
+        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        this.timePaint.setColor(withAlpha(this.palette.getHourHand(), 245));
+        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 170));
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 120));
+
+        float y = top + pad - timeMetrics.ascent;
+        canvas.drawText(timeText, textLeft, y, this.timePaint);
+        y += timeHeight + dp(2.0f) - dayMetrics.ascent;
+        canvas.drawText(weekday, textLeft, y, this.cornerPaint);
+        y += dayHeight + dp(2.0f) - dateMetrics.ascent;
+        canvas.drawText(dateText, textLeft, y, this.descriptionPaint);
+
+        // Тап по времени — зеркальный HUD (как раньше).
+        this.timeHitRect.set(card);
+    }
+
+    /* ---------- Карточка погоды ---------- */
+
+    private final void drawWeatherCard(Canvas canvas, float left, float top, float width) {
+        float pad = dp(12.0f);
+        float innerWidth = width - pad * 2.0f;
+
+        float temperatureSize = dp(width >= dp(240.0f) ? 40.0f : 30.0f);
+        float descSize = dp(width >= dp(240.0f) ? 13.0f : 11.5f);
+        float padTop = dp(12.0f);
+        float padBottom = dp(10.0f);
+        float iconSize = dp(width >= dp(240.0f) ? 38.0f : 28.0f);
+        float gap = dp(4.0f);
+
+        this.temperaturePaint.setTextSize(temperatureSize);
+        this.descriptionPaint.setTextSize(descSize);
+        Paint.FontMetrics tempMetrics = this.temperaturePaint.getFontMetrics();
+        float tempHeight = tempMetrics.descent - tempMetrics.ascent;
+        Paint.FontMetrics descMetrics = this.descriptionPaint.getFontMetrics();
+        float lineHeight = descMetrics.descent - descMetrics.ascent;
+
+        float headHeight = Math.max(iconSize, tempHeight);
+        boolean hasCity = this.cityName != null && !this.cityName.isEmpty();
+        boolean hasRange = this.weather != null
+                && this.weather.todayMax != null && this.weather.todayMin != null;
+        boolean hasForecast = this.showForecast && this.weather != null && !this.weather.days.isEmpty();
+        boolean hasSun = this.showSun && this.weather != null
+                && (this.weather.sunrise != null || this.weather.sunset != null);
+        float forecastHeight = hasForecast ? dp(46.0f) : 0.0f;
+        float sunHeight = hasSun ? dp(16.0f + 16.0f + 10.0f) : 0.0f;
+
+        float contentHeight = headHeight
+                + gap + lineHeight                       // описание
+                + (hasCity ? gap + lineHeight : 0.0f)
+                + (hasRange ? gap + lineHeight : 0.0f)
+                + (hasForecast ? forecastHeight : 0.0f)
+                + sunHeight;
+        float cardHeight = padTop + contentHeight + padBottom;
+
+        RectF card = new RectF(left, top, left + width, top + cardHeight);
+        this.widgetFillPaint.setColor(withAlpha(-1, 10));
+        this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 34));
+        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetFillPaint);
+        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetBorderPaint);
+
+        float y = top + padTop;
+
+        // иконка + температура в одну строку
+        drawWeatherIcon(canvas, this.weatherCode, left + pad,
+                y + (headHeight - iconSize) / 2.0f, iconSize);
+        this.temperaturePaint.setTextAlign(Paint.Align.LEFT);
+        this.temperaturePaint.setColor(withAlpha(this.palette.getHourHand(), 235));
+        canvas.drawText(formatTemperature(), left + pad + iconSize + dp(8.0f),
+                y - tempMetrics.ascent + (headHeight - tempHeight) / 2.0f, this.temperaturePaint);
+        y += headHeight + gap;
+
+        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 195));
+        canvas.drawText(weatherDescription(this.weatherCode), left + pad,
+                y - descMetrics.ascent, this.descriptionPaint);
+        y += lineHeight + gap;
+
+        if (hasCity) {
+            this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 125));
+            String cityText = ellipsize(this.cityName, this.descriptionPaint, innerWidth - dp(22.0f));
+            canvas.drawText(cityText, left + pad, y - descMetrics.ascent, this.descriptionPaint);
+            float cityWidth = this.descriptionPaint.measureText(cityText);
+            // спиннер обновления геолокации — рядом с городом
+            if (this.locationRefreshing) {
+                this.refreshPaint.setColor(withAlpha(this.palette.getAccent(), 200));
+                drawRefreshIcon(canvas, left + pad + cityWidth + dp(12.0f),
+                        y + lineHeight / 2.0f, dp(7.0f));
+            }
+            this.cityHitRect.set(left, y - descMetrics.ascent, left + width,
+                    y - descMetrics.descent + dp(4.0f));
+            y += lineHeight + gap;
+        }
+
+        if (hasRange) {
+            this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 160));
+            String range = "Макс " + Math.round(this.weather.todayMax)
+                    + "°  Мин " + Math.round(this.weather.todayMin) + "°";
+            canvas.drawText(range, left + pad, y - descMetrics.ascent, this.descriptionPaint);
+            y += lineHeight + gap;
+        }
+
+        if (hasForecast) {
+            drawForecast(canvas, left + pad, y, innerWidth, forecastHeight);
+            y += forecastHeight;
+        }
+
+        if (hasSun) {
+            drawSunriseSunset(canvas, left + pad, y, innerWidth,
+                    this.weather.sunrise, this.weather.sunset);
+        }
+
+        // если города нет — тап «обновить» по всей шапке карточки
+        if (!hasCity) {
+            this.cityHitRect.set(left, card.top, left + width, card.top + padTop + headHeight);
+        }
+    }
+
+    private final String formatTemperature() {
+        if (this.weather == null || this.weather.temperature == null) {
+            return "—°";
+        }
+        return String.format(Locale.getDefault(), "%+d°",
+                Math.round(this.weather.temperature.floatValue()));
+    }
+
+    private final void drawForecast(Canvas canvas, float left, float top, float width, float height) {
+        List<WeatherData.Day> days = this.weather.days;
+        int count = Math.min(4, days.size());
+        if (count == 0) {
+            return;
+        }
+        float column = width / count;
+        float labelSize = dp(9.5f);
+        float tempSize = column >= dp(38.0f) ? dp(10.0f) : dp(9.0f);
+        this.descriptionPaint.setTextAlign(Paint.Align.CENTER);
+
+        this.descriptionPaint.setTextSize(labelSize);
+        Paint.FontMetrics fm = this.descriptionPaint.getFontMetrics();
+        float labelHeight = fm.descent - fm.ascent;
+        this.descriptionPaint.setTextSize(tempSize);
+        Paint.FontMetrics fm2 = this.descriptionPaint.getFontMetrics();
+        float tempLine = fm2.descent - fm2.ascent;
+        float iconSize = Math.min(dp(17.0f), height - labelHeight - tempLine - dp(6.0f));
+
+        for (int i = 0; i < count; i++) {
+            WeatherData.Day day = days.get(i);
+            float cx = left + column * i + column / 2.0f;
+            float y = top;
+
+            this.descriptionPaint.setTextSize(labelSize);
+            this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 150));
+            canvas.drawText(WeatherHelper.dayLabel(i), cx, y - fm.ascent, this.descriptionPaint);
+            y += labelHeight + dp(2.0f);
+
+            drawWeatherIcon(canvas, day.weatherCode, cx - iconSize / 2.0f, y, iconSize);
+            y += iconSize + dp(1.0f);
+
+            this.descriptionPaint.setTextSize(tempSize);
+            this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 200));
+            canvas.drawText(Math.round(day.max) + "° " + Math.round(day.min) + "°",
+                    cx, y - fm2.ascent, this.descriptionPaint);
+        }
+
+        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        this.descriptionPaint.setTextSize(dp(13.0f));
+    }
+
+    private final void drawSunriseSunset(Canvas canvas, float left, float top, float width,
+                                         String sunrise, String sunset) {
+        if (sunrise == null && sunset == null) {
+            return;
+        }
+        float labelSize = dp(11.0f);
+        float valueSize = dp(13.0f);
+        this.descriptionPaint.setTextSize(labelSize);
+        Paint.FontMetrics fm = this.descriptionPaint.getFontMetrics();
+        float labelHeight = fm.descent - fm.ascent;
+
+        String rise = sunrise == null ? "--:--" : sunrise;
+        String set = sunset == null ? "--:--" : sunset;
+        float sunSize = dp(15.0f);
+        float centerX = left + width / 2.0f;
+
+        // Восход — у левого края, Закат — у правого
+        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 150));
+        canvas.drawText("Восход", left, top - fm.ascent, this.descriptionPaint);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getAccent(), 240));
+        this.descriptionPaint.setTextSize(valueSize);
+        canvas.drawText(rise, left, top + labelHeight + dp(1.0f) - fm.ascent, this.descriptionPaint);
+
+        this.descriptionPaint.setTextSize(labelSize);
+        this.descriptionPaint.setTextAlign(Paint.Align.RIGHT);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 150));
+        canvas.drawText("Закат", left + width, top - fm.ascent, this.descriptionPaint);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 240));
+        this.descriptionPaint.setTextSize(valueSize);
+        canvas.drawText(set, left + width, top + labelHeight + dp(1.0f) - fm.ascent,
+                this.descriptionPaint);
+
+        // солнце по центру
+        this.iconPaint.setColor(withAlpha(this.palette.getAccent(), 220));
+        this.iconPaint.setStrokeWidth(dp(1.5f));
+        drawSun(canvas, centerX, top + labelHeight / 2.0f, sunSize * 0.17f);
+
+        // градиентная полоса «день»
+        float barTop = top + labelHeight + dp(19.0f);
+        RectF bar = new RectF(left, barTop, left + width, barTop + dp(2.5f));
+        this.glowPaint.setShader(new android.graphics.LinearGradient(
+                left, barTop, left + width, barTop,
+                new int[]{withAlpha(this.palette.getAccent(), 210),
+                        withAlpha(this.palette.getAccentGlow(), 120),
+                        Color.argb(215, 255, 196, 107)},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(bar, dp(2.0f), dp(2.0f), this.glowPaint);
+        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        this.descriptionPaint.setTextSize(dp(13.0f));
+    }
+
+    /* ---------- Карточка Луны ---------- */
+    private final void drawMoonCard(Canvas canvas, float left, float top, float width) {
+        Moon moon = moonCached();
+        float pad = dp(12.0f);
+        float height = dp(62.0f);
+        RectF card = new RectF(left, top, left + width, top + height);
+        this.widgetFillPaint.setColor(withAlpha(-1, 10));
+        this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 34));
+        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetFillPaint);
+        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetBorderPaint);
+
+        float moonSize = dp(36.0f);
+        float moonCx = left + pad + moonSize / 2.0f;
+        float moonCy = top + height / 2.0f;
+        drawMoonPhase(canvas, moonCx, moonCy, moonSize / 2.0f, moon);
+
+        float textLeft = left + pad + moonSize + dp(10.0f);
+        this.cornerPaint.setTextSize(dp(14.0f));
+        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
+        Paint.FontMetrics fm = this.cornerPaint.getFontMetrics();
+        float lineHeight = fm.descent - fm.ascent;
+        float blockTop = top + (height - lineHeight * 2.0f - dp(3.0f)) / 2.0f;
+        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 225));
+        canvas.drawText(ellipsize(moon.name, this.cornerPaint, width - moonSize - pad * 3.0f),
+                textLeft, blockTop - fm.ascent, this.cornerPaint);
+        this.descriptionPaint.setTextSize(dp(11.0f));
+        this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        Paint.FontMetrics smallFm = this.descriptionPaint.getFontMetrics();
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 130));
+        String detail;
+        if (moon.daysToFull == 0) {
+            detail = moon.illuminationPercent() + "%  ·  полнолуние";
+        } else if (moon.daysToFull == 1) {
+            detail = moon.illuminationPercent() + "%  ·  полнолуние завтра";
+        } else {
+            detail = moon.illuminationPercent() + "%  ·  полнолуние " + moon.daysToFull + " дн.";
+        }
+        canvas.drawText(ellipsize(detail, this.descriptionPaint, width - moonSize - pad * 3.0f),
+                textLeft, blockTop + lineHeight + dp(3.0f) - smallFm.ascent, this.descriptionPaint);
+        this.descriptionPaint.setTextSize(dp(13.0f));
+        this.moonHitRect.set(card);
+    }
+
+    /* Фаза Луны меняется медленно — держим полчаса. */
+    private final Moon moonCached() {
+        long now = System.currentTimeMillis();
+        if (this.cachedMoon == null || now - this.moonCacheStamp > 1_800_000L) {
+            this.cachedMoon = Moon.now();
+            this.moonCacheStamp = now;
+        }
+        return this.cachedMoon;
+    }
+
+    private final void drawMoonPhase(Canvas canvas, float cx, float cy, float r, Moon moon) {
+        Paint.Style old = this.iconPaint.getStyle();
+        this.iconPaint.setStyle(Paint.Style.FILL);
+
+        // тёмный диск-основа
+        this.iconPaint.setColor(withAlpha(this.palette.getHourHand(), 38));
+        canvas.drawCircle(cx, cy, r, this.iconPaint);
+
+        double cos = Math.cos(2 * Math.PI * moon.phase);
+        float a = (float) (Math.abs(cos) * r);
+        boolean waxing = moon.phase < 0.5;   // растущая — светлая правая сторона
+
+        RectF circle = new RectF(cx - r, cy - r, cx + r, cy + r);
+        Path disc = new Path();
+        disc.addOval(circle, Path.Direction.CW);
+
+        // половина диска со стороны света / тени
+        float litLeft = waxing ? cx : cx - r;
+        float litRight = waxing ? cx + r : cx;
+        Path litHalf = new Path();
+        litHalf.addRect(litLeft, cy - r, litRight, cy + r, Path.Direction.CW);
+        Path darkHalf = new Path();
+        darkHalf.addRect(waxing ? cx - r : cx, cy - r, waxing ? cx : cx + r, cy + r,
+                Path.Direction.CW);
+
+        Path oval = new Path();
+        oval.addOval(new RectF(cx - a, cy - r, cx + a, cy + r), Path.Direction.CW);
+
+        Path lit = new Path();
+        if (cos >= 0.0d) {
+            // серп: полудиск минус эллипс терминатора
+            lit.set(disc);
+            lit.op(litHalf, Path.Op.INTERSECT);
+            lit.op(oval, Path.Op.DIFFERENCE);
+        } else {
+            // горб: весь диск минус серп на тёмной стороне
+            Path shade = new Path(disc);
+            shade.op(darkHalf, Path.Op.INTERSECT);
+            shade.op(oval, Path.Op.DIFFERENCE);
+            lit.set(disc);
+            lit.op(shade, Path.Op.DIFFERENCE);
+        }
+
+        this.iconPaint.setColor(withAlpha(this.palette.getHourHand(), 238));
+        canvas.drawPath(lit, this.iconPaint);
+        this.iconPaint.setStyle(old);
+    }
+
+    /* Обрезка строки многоточием под заданную ширину. */
+    private final String ellipsize(String text, Paint paint, float maxWidth) {
+        if (text == null) {
+            return "";
+        }
+        if (paint.measureText(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "…";
+        int lo = 0;
+        int hi = text.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (paint.measureText(text.substring(0, mid) + ellipsis) <= maxWidth) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return text.substring(0, lo) + ellipsis;
+    }
     private final void drawGearButton(Canvas canvas, float rightEdge, float bottomBaseline) {
         float size = dp(14.0f);
         float cx = rightEdge - size;
@@ -1396,97 +1936,6 @@ public final class ClockView extends View {
         this.refreshPaint.setStyle(Paint.Style.FILL);
         canvas.drawPath(this.refreshArrow, this.refreshPaint);
         this.refreshPaint.setStyle(Paint.Style.STROKE);
-    }
-
-    private final void drawTimeWidget(Canvas canvas, float rightEdge, float top) {
-        String timeText = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()).format(LocalTime.now());
-        String dateText = DateTimeFormatter.ofPattern("dd. MM. yyyy", Locale.getDefault()).format(LocalDate.now());
-        boolean wide = ((float) getWidth()) >= dp(420.0f);
-        float pad = dp(14.0f);
-        this.timePaint.setTextSize(dp(wide ? 58.0f : 44.0f));
-        this.cornerPaint.setTextSize(wide ? dp(18.0f) : dp(14.0f));
-        Paint.FontMetrics timeMetrics = this.timePaint.getFontMetrics();
-        float timeHeight = timeMetrics.descent - timeMetrics.ascent;
-        Paint.FontMetrics dateMetrics = this.cornerPaint.getFontMetrics();
-        float dateHeight = dateMetrics.descent - dateMetrics.ascent;
-        float textWidth = Math.max(this.timePaint.measureText(timeText), this.cornerPaint.measureText(dateText));
-        float cardWidth = (pad * 2.0f) + textWidth;
-        float cardHeight = (pad * 2.0f) + timeHeight + dp(4.0f) + dateHeight;
-        float left = rightEdge - cardWidth;
-        RectF card = new RectF(left, top, rightEdge, top + cardHeight);
-        float fDp = dp(18.0f);
-        float dateHeight2 = dp(18.0f);
-        canvas.drawRoundRect(card, fDp, dateHeight2, this.widgetFillPaint);
-        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetBorderPaint);
-        float centerX = (cardWidth / 2.0f) + left;
-        this.timePaint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(timeText, centerX, (top + pad) - timeMetrics.ascent, this.timePaint);
-        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 95));
-        this.cornerPaint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(dateText, centerX, (((top + pad) + timeHeight) + dp(4.0f)) - dateMetrics.ascent, this.cornerPaint);
-        this.cornerPaint.setColor(this.palette.getText());
-        /* Тап по виджету времени переключает зеркальное отражение (п.3). */
-        this.timeHitRect.set(card);
-    }
-
-    /* JADX WARN: Code duplicated, block: B:6:0x0037  */
-    private final float drawWeatherWidget(Canvas canvas, float left, float top) {
-        String str;
-        float cardWidth;
-        float cardWidth2;
-        Float f = this.temperature;
-        if (f != null) {
-            float it = f.floatValue();
-            StringCompanionObject stringCompanionObject = StringCompanionObject.INSTANCE;
-            str = String.format(Locale.getDefault(), "%+d°", Arrays.copyOf(new Object[]{Integer.valueOf(MathKt.roundToInt(it))}, 1));
-            Intrinsics.checkNotNullExpressionValue(str, "format(...)");
-            if (str == null) {
-                str = "—°";
-            }
-        } else {
-            str = "—°";
-        }
-        String temperatureText = str;
-        String description = weatherDescription(this.weatherCode);
-        boolean horizontal = ((float) getWidth()) >= dp(420.0f);
-        float pad = dp(14.0f);
-        float iconSize = horizontal ? dp(72.0f) : dp(58.0f);
-        this.temperaturePaint.setTextSize(dp(horizontal ? 58.0f : 48.0f));
-        this.descriptionPaint.setTextSize(dp(horizontal ? 16.0f : 15.0f));
-        Paint.FontMetrics tempMetrics = this.temperaturePaint.getFontMetrics();
-        float tempHeight = tempMetrics.descent - tempMetrics.ascent;
-        Paint.FontMetrics descMetrics = this.descriptionPaint.getFontMetrics();
-        float descHeight = descMetrics.descent - descMetrics.ascent;
-        float textWidth = Math.max(this.temperaturePaint.measureText(temperatureText), this.descriptionPaint.measureText(description));
-        float textBlockHeight = tempHeight + descHeight + dp(2.0f);
-        if (horizontal) {
-            float cardWidth3 = (pad * 2.0f) + iconSize + dp(12.0f) + textWidth;
-            float cardWidth4 = pad * 2.0f;
-            cardWidth = cardWidth3;
-            cardWidth2 = cardWidth4 + Math.max(iconSize, textBlockHeight);
-        } else {
-            float cardWidth5 = (pad * 2.0f) + Math.max(iconSize, textWidth);
-            float cardWidth6 = pad * 2.0f;
-            cardWidth = cardWidth5;
-            cardWidth2 = cardWidth6 + iconSize + dp(10.0f) + textBlockHeight;
-        }
-        RectF card = new RectF(left, top, left + cardWidth, top + cardWidth2);
-        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetFillPaint);
-        canvas.drawRoundRect(card, dp(18.0f), dp(18.0f), this.widgetBorderPaint);
-        if (horizontal) {
-            drawWeatherIcon(canvas, this.weatherCode, left + pad, top + ((cardWidth2 - iconSize) / 2.0f), iconSize);
-            float textLeft = left + pad + iconSize + dp(12.0f);
-            float textTop = ((cardWidth2 - textBlockHeight) / 2.0f) + top;
-            canvas.drawText(temperatureText, textLeft, textTop - tempMetrics.ascent, this.temperaturePaint);
-            canvas.drawText(description, textLeft, ((textTop + tempHeight) + dp(2.0f)) - descMetrics.ascent, this.descriptionPaint);
-        } else {
-            drawWeatherIcon(canvas, this.weatherCode, left + ((cardWidth - iconSize) / 2.0f), top + pad, iconSize);
-            float textLeft2 = ((cardWidth - textWidth) / 2.0f) + left;
-            float baseline = top + pad + iconSize + dp(10.0f);
-            canvas.drawText(temperatureText, textLeft2, baseline - tempMetrics.ascent, this.temperaturePaint);
-            canvas.drawText(description, textLeft2, (baseline + (tempHeight + dp(2.0f))) - descMetrics.ascent, this.descriptionPaint);
-        }
-        return cardWidth2;
     }
 
     private final String weatherDescription(Integer code) {

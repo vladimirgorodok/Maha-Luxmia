@@ -128,6 +128,15 @@ public final class SettingsActivity extends Activity {
         saveParams.topMargin = onCreate$dp(density, 24);
         layout.addView(saveButton, saveParams);
 
+        /* ===== Раздел «Виджеты» ===== */
+        layout.addView(sectionTitle("Виджеты на экране"));
+        layout.addView(hint("Что показывать поверх циферблата. Изменения применяются сразу."));
+        addWidgetToggle(layout, prefs, ClockView.WIDGET_WIFI, "Wi-Fi (имя сети)");
+        addWidgetToggle(layout, prefs, ClockView.WIDGET_BATTERY, "Батарея");
+        addWidgetToggle(layout, prefs, ClockView.WIDGET_MOON, "Луна");
+        addWidgetToggle(layout, prefs, ClockView.WIDGET_FORECAST, "Прогноз на 4 дня");
+        addWidgetToggle(layout, prefs, ClockView.WIDGET_SUN, "Восход и закат");
+
         /* ===== Раздел «HUD» (зеркальный экран) ===== */
         layout.addView(sectionTitle("HUD (зеркальный экран)"));
         layout.addView(hint("Тот же экран, но отражённый по горизонтали и в своём цвете. Включается и выключается тапом по виджету времени в правом верхнем углу. Настройки применяются сразу."));
@@ -676,6 +685,21 @@ public final class SettingsActivity extends Activity {
         view.setPadding(onCreate$dp(getResources().getDisplayMetrics().density, 10), onCreate$dp(getResources().getDisplayMetrics().density, 10), onCreate$dp(getResources().getDisplayMetrics().density, 10), onCreate$dp(getResources().getDisplayMetrics().density, 10));
         view.setInputType(InputType.TYPE_CLASS_TEXT);
         return view;
+    }
+
+    private void addWidgetToggle(LinearLayout layout, final SharedPreferences prefs,
+                                 final String key, String name) {
+        CheckBox box = new CheckBox(this);
+        box.setText(name);
+        box.setTextColor(this.labelColor);
+        box.setChecked(prefs.getBoolean(key, true));
+        box.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override // android.widget.CompoundButton.OnCheckedChangeListener
+            public final void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.edit().putBoolean(key, isChecked).apply();
+            }
+        });
+        layout.addView(box);
     }
 
     private void addPrefSeek(LinearLayout layout, float density, final SharedPreferences prefs, final String key, String name, int defVal, int min, int max, String suffix) {

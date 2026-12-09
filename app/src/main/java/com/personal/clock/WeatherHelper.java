@@ -2,117 +2,192 @@ package com.personal.clock;
 
 import android.os.Handler;
 import android.os.Looper;
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLConnection;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import kotlin.Metadata;
-import kotlin.Unit;
-import kotlin.io.CloseableKt;
-import kotlin.io.ConstantsKt;
-import kotlin.io.TextStreamsKt;
-import kotlin.jvm.functions.Function2;
-import kotlin.jvm.internal.Intrinsics;
-import kotlin.jvm.internal.Ref;
-import kotlin.text.Charsets;
+
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-/* JADX INFO: compiled from: WeatherHelper.kt */
-/* JADX INFO: loaded from: classes3.dex */
-@Metadata(d1 = {"\u00004\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0000\n\u0002\u0018\u0002\n\u0002\u0010\u0007\n\u0002\u0010\b\n\u0002\u0010\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0006\n\u0002\b\u0003\u0018\u00002\u00020\u0001B#\u0012\u001c\u0010\u0002\u001a\u0018\u0012\u0006\u0012\u0004\u0018\u00010\u0004\u0012\u0006\u0012\u0004\u0018\u00010\u0005\u0012\u0004\u0012\u00020\u00060\u0003¢\u0006\u0002\u0010\u0007J\u0016\u0010\f\u001a\u00020\u00062\u0006\u0010\r\u001a\u00020\u000e2\u0006\u0010\u000f\u001a\u00020\u000eJ\u0006\u0010\u0010\u001a\u00020\u0006R\u000e\u0010\b\u001a\u00020\tX\u0082\u0004¢\u0006\u0002\n\u0000R\u000e\u0010\n\u001a\u00020\u000bX\u0082\u0004¢\u0006\u0002\n\u0000R$\u0010\u0002\u001a\u0018\u0012\u0006\u0012\u0004\u0018\u00010\u0004\u0012\u0006\u0012\u0004\u0018\u00010\u0005\u0012\u0004\u0012\u00020\u00060\u0003X\u0082\u0004¢\u0006\u0002\n\u0000¨\u0006\u0011"}, d2 = {"Lcom/personal/clock/WeatherHelper;", "", "onResult", "Lkotlin/Function2;", "", "", "", "(Lkotlin/jvm/functions/Function2;)V", "executor", "Ljava/util/concurrent/ExecutorService;", "mainHandler", "Landroid/os/Handler;", "fetch", "latitude", "", "longitude", "shutdown", "app_debug"}, k = 1, mv = {1, 9, 0}, xi = 48)
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Погода Open-Meteo: текущие условия, макс/мин сегодня, восход/закат
+ * и прогноз на 4 дня (сегодня первым). Результат приходит на UI-поток.
+ */
 public final class WeatherHelper {
-    private final ExecutorService executor;
-    private final Handler mainHandler;
-    private final Function2<Float, Integer, Unit> onResult;
 
-    /* JADX WARN: Multi-variable type inference failed */
-    public WeatherHelper(Function2<Float, Integer, Unit> onResult) {
-        Intrinsics.checkNotNullParameter(onResult, "onResult");
-        this.onResult = onResult;
-        ExecutorService executorServiceNewSingleThreadExecutor = Executors.newSingleThreadExecutor();
-        Intrinsics.checkNotNullExpressionValue(executorServiceNewSingleThreadExecutor, "newSingleThreadExecutor(...)");
-        this.executor = executorServiceNewSingleThreadExecutor;
-        this.mainHandler = new Handler(Looper.getMainLooper());
+    /** Колбэк: null при ошибке сети. */
+    public interface Callback {
+        void onWeather(WeatherData data);
     }
 
-    public final void fetch(final double latitude, final double longitude) {
-        this.executor.execute(new Runnable() { // from class: com.personal.clock.WeatherHelper$$ExternalSyntheticLambda0
-            @Override // java.lang.Runnable
-            public final void run() {
-                WeatherHelper.fetch$lambda$2(latitude, longitude, WeatherHelper.this);
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Callback callback;
+
+    public WeatherHelper(Callback callback) {
+        this.callback = callback;
+    }
+
+    public void fetch(final double latitude, final double longitude) {
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final WeatherData data = request(latitude, longitude);
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        callback.onWeather(data);
+                    }
+                });
             }
         });
     }
 
-    /* JADX INFO: Access modifiers changed from: private */
-    /* JADX WARN: Type inference failed for: r6v12, types: [T, java.lang.Integer] */
-    /* JADX WARN: Type inference failed for: r6v9, types: [T, java.lang.Float] */
-    public static final void fetch$lambda$2(double $latitude, double $longitude, final WeatherHelper this$0) {
-        Intrinsics.checkNotNullParameter(this$0, "this$0");
-        final Ref.ObjectRef<Float> temperature = new Ref.ObjectRef<>();
-        final Ref.ObjectRef<Integer> code = new Ref.ObjectRef<>();
+    public void shutdown() {
+        executor.shutdownNow();
+        mainHandler.removeCallbacksAndMessages(null);
+    }
+
+    private static WeatherData request(double latitude, double longitude) {
+        HttpURLConnection connection = null;
         try {
-            URL url = new URL("https://api.open-meteo.com/v1/forecast?latitude=" + $latitude + "&longitude=" + $longitude + "&current=temperature_2m,weather_code&timezone=auto");
-            URLConnection uRLConnectionOpenConnection = url.openConnection();
-            Intrinsics.checkNotNull(uRLConnectionOpenConnection, "null cannot be cast to non-null type java.net.HttpURLConnection");
-            HttpURLConnection connection = (HttpURLConnection) uRLConnectionOpenConnection;
-            connection.setConnectTimeout(6000);
-            connection.setReadTimeout(6000);
-            InputStream inputStream = connection.getInputStream();
-            Intrinsics.checkNotNullExpressionValue(inputStream, "getInputStream(...)");
-            Reader inputStreamReader = new InputStreamReader(inputStream, Charsets.UTF_8);
-            BufferedReader bufferedReader = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
+            String url = "https://api.open-meteo.com/v1/forecast"
+                    + "?latitude=" + latitude
+                    + "&longitude=" + longitude
+                    + "&current=temperature_2m,weather_code,relative_humidity_2m,"
+                    + "wind_speed_10m,wind_direction_10m"
+                    + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"
+                    + "&forecast_days=5&timezone=auto";
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(8000);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "personal-clock");
+            if (connection.getResponseCode() != 200) {
+                return null;
+            }
+            StringBuilder body = new StringBuilder();
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
             try {
-                BufferedReader it = bufferedReader;
-                String body = TextStreamsKt.readText(it);
-                CloseableKt.closeFinally(bufferedReader, null);
-                JSONObject current = new JSONObject(body).getJSONObject("current");
-                temperature.element = Float.valueOf((float) current.getDouble("temperature_2m"));
-                code.element = Integer.valueOf(current.getInt("weather_code"));
-            } catch (Throwable th) {
-                try {
-                    throw th;
-                } catch (Throwable th2) {
-                    CloseableKt.closeFinally(bufferedReader, th);
-                    throw th2;
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    body.append(line);
                 }
+            } finally {
+                reader.close();
             }
+            return parse(new JSONObject(body.toString()));
         } catch (Exception e) {
-        }
-        this$0.mainHandler.post(new Runnable() { // from class: com.personal.clock.WeatherHelper$$ExternalSyntheticLambda1
-            @Override // java.lang.Runnable
-            public final void run() {
-                WeatherHelper.fetch$lambda$2$lambda$1(this$0, temperature, code);
+            return null;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
             }
-        });
+        }
     }
 
-    /* JADX INFO: Access modifiers changed from: private */
-    /* JADX WARN: Multi-variable type inference failed */
-    /* JADX WARN: Type inference fix 'apply assigned field type' failed
-    java.lang.UnsupportedOperationException: ArgType.getObject(), call class: class jadx.core.dex.instructions.args.ArgType$UnknownArg
-    	at jadx.core.dex.instructions.args.ArgType.getObject(ArgType.java:596)
-    	at jadx.core.dex.attributes.nodes.ClassTypeVarsAttr.getTypeVarsMapFor(ClassTypeVarsAttr.java:35)
-    	at jadx.core.dex.nodes.utils.TypeUtils.replaceClassGenerics(TypeUtils.java:177)
-    	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.insertExplicitUseCast(FixTypesVisitor.java:397)
-    	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryFieldTypeWithNewCasts(FixTypesVisitor.java:359)
-    	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.applyFieldType(FixTypesVisitor.java:309)
-    	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.visit(FixTypesVisitor.java:94)
-     */
-    public static final void fetch$lambda$2$lambda$1(WeatherHelper this$0, Ref.ObjectRef<Float> temperature, Ref.ObjectRef<Integer> code) {
-        Intrinsics.checkNotNullParameter(this$0, "this$0");
-        Intrinsics.checkNotNullParameter(temperature, "$temperature");
-        Intrinsics.checkNotNullParameter(code, "$code");
-        this$0.onResult.invoke(temperature.element, code.element);
+    private static WeatherData parse(JSONObject root) {
+        JSONObject current = root.optJSONObject("current");
+        JSONObject daily = root.optJSONObject("daily");
+        if (current == null) {
+            return null;
+        }
+
+        Float temperature = nullableFloat(current, "temperature_2m");
+        Integer weatherCode = nullableInt(current, "weather_code");
+        Float humidity = nullableFloat(current, "relative_humidity_2m");
+        Float windSpeed = nullableFloat(current, "wind_speed_10m");
+        Integer windDirection = nullableInt(current, "wind_direction_10m");
+
+        Float todayMax = null;
+        Float todayMin = null;
+        String sunrise = null;
+        String sunset = null;
+        List<WeatherData.Day> days = new ArrayList<>();
+
+        if (daily != null) {
+            JSONArray maxArr = daily.optJSONArray("temperature_2m_max");
+            JSONArray minArr = daily.optJSONArray("temperature_2m_min");
+            JSONArray codeArr = daily.optJSONArray("weather_code");
+            JSONArray sunriseArr = daily.optJSONArray("sunrise");
+            JSONArray sunsetArr = daily.optJSONArray("sunset");
+
+            todayMax = arrayFloat(maxArr, 0);
+            todayMin = arrayFloat(minArr, 0);
+            sunrise = arrayTime(sunriseArr, 0);
+            sunset = arrayTime(sunsetArr, 0);
+
+            int count = maxArr == null ? 0 : maxArr.length();
+            // Сегодня первым: мини-прогноз начинается с текущего дня.
+            for (int i = 0; i < count && days.size() < 4; i++) {
+                Float max = arrayFloat(maxArr, i);
+                Float min = arrayFloat(minArr, i);
+                Integer code = arrayInt(codeArr, i);
+                if (max == null || min == null) {
+                    continue;
+                }
+                days.add(new WeatherData.Day(code == null ? 0 : code, max, min));
+            }
+        }
+
+        return new WeatherData(temperature, weatherCode, humidity, windSpeed,
+                windDirection, todayMax, todayMin, sunrise, sunset, days);
     }
 
-    public final void shutdown() {
-        this.executor.shutdownNow();
-        this.mainHandler.removeCallbacksAndMessages(null);
+    private static Float nullableFloat(JSONObject o, String key) {
+        if (!o.has(key) || o.isNull(key)) {
+            return null;
+        }
+        return Float.valueOf((float) o.optDouble(key));
+    }
+
+    private static Integer nullableInt(JSONObject o, String key) {
+        if (!o.has(key) || o.isNull(key)) {
+            return null;
+        }
+        return Integer.valueOf(o.optInt(key));
+    }
+
+    private static Float arrayFloat(JSONArray a, int i) {
+        if (a == null || i >= a.length() || a.isNull(i)) {
+            return null;
+        }
+        return Float.valueOf((float) a.optDouble(i));
+    }
+
+    private static Integer arrayInt(JSONArray a, int i) {
+        if (a == null || i >= a.length() || a.isNull(i)) {
+            return null;
+        }
+        return Integer.valueOf(a.optInt(i));
+    }
+
+    /** Open-Meteo отдаёт «2026-12-09T08:34»; показываем «08:34». */
+    private static String arrayTime(JSONArray a, int i) {
+        if (a == null || i >= a.length() || a.isNull(i)) {
+            return null;
+        }
+        String raw = a.optString(i, "");
+        int t = raw.indexOf('T');
+        if (t >= 0 && raw.length() >= t + 6) {
+            return raw.substring(t + 1, t + 6);
+        }
+        return raw.isEmpty() ? null : raw;
+    }
+
+    /** День недели для i-го дня прогноза (0 — сегодня). */
+    static String dayLabel(int offset) {
+        String[] short_ = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+        LocalDate date = LocalDate.now().plusDays(offset);
+        return short_[date.getDayOfWeek().getValue() - 1];
     }
 }
