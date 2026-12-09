@@ -795,10 +795,7 @@ public final class ClockView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         this.centerX = w / 2.0f;
         this.centerY = h / 2.0f;
-        this.radius = (Math.min(w, h) / 2.0f) - dp(78.0f);
-        if (this.radius < dp(60.0f)) {
-            this.radius = Math.min(w, h) * 0.36f;
-        }
+        this.radius = dialRadius(w, h);
         applyPalette(true);
     }
 
@@ -1069,6 +1066,9 @@ public final class ClockView extends View {
     /* Рисует сцену целиком (обычный кадр) — используется и для обычного
        вида, и (в отражённой системе координат) для HUD. */
     private final void drawScene(Canvas canvas) {
+        /* Радиус считаем ДО отрисовки кольца и цифр, чтобы диск и карточки
+           в одном кадре были согласованы. */
+        radiusForView();
         canvas.drawRect(0.0f, 0.0f, getWidth(), getHeight(), this.backgroundPaint);
         canvas.drawCircle(this.centerX, this.centerY, this.radius, this.outerRingPaint);
         canvas.drawCircle(this.centerX, this.centerY, this.radius * 0.82f, this.innerRingPaint);
@@ -1388,52 +1388,127 @@ public final class ClockView extends View {
         return Math.max(dp(16.0f), Math.min(w, h) / 28.0f);
     }
 
-    /* Радиус диска: цифры (radius*1.13) должны помещаться и не залезать
-       под карточки в углах. */
+    /* Радиус диска: максимальный, при котором цифры (стоят на radius*1.13)
+       ещё не обрезаются краем короткой стороны И не наезжают на угловые
+       карточки. Запас = половина высоты самой крупной подписи + дыхание. */
     private final void radiusForView() {
-        int w = getWidth();
-        int h = getHeight();
+        this.radius = dialRadius(getWidth(), getHeight());
+    }
+
+    /* Ширина карточки погоды — узкая по обоим ориентациям. */
+    private final float weatherCardWidth(int w, int h, float u) {
+        if (w > h) {
+            /* Альбом: узкая высокая колонка слева. */
+            float margin = u * 0.55f;
+            float left = this.safeLeft + margin;
+            float ring = dialRadiusNoCard(w, h) * 1.13f;
+            float gap = u * 0.5f;
+            float strip = (w / 2.0f - ring - gap) - left;
+            return Math.max(strip, Math.max(dp(200.0f), u * 6.4f));
+        }
+        /* Портрет: узкая колонка сверху слева (уже — чтобы диск остался большим). */
+        return Math.min(w * 0.30f, u * 9.5f);
+    }
+
+    /* Максимальный радиус только по краю экрана (без учёта карточек). */
+    private final float dialRadiusNoCard(int w, int h) {
         if (w <= 0 || h <= 0) {
-            return;
+            return dp(60.0f);
         }
-        float base = (Math.min(w, h) / 2.0f) - dp(78.0f);
-        if (base < dp(60.0f)) {
-            base = Math.min(w, h) * 0.36f;
+        float maxExtent = Math.min(w, h) / 2.0f;
+        float digitMargin = dp(30.0f);   /* ~половина высоты цифры + дыхание */
+        return Math.max(dp(60.0f), (maxExtent - digitMargin) / 1.13f);
+    }
+
+    /* Итоговый радиус: не больше widthLimit и не задевает карточку погоды. */
+    private final float dialRadius(int w, int h) {
+        float base = dialRadiusNoCard(w, h);
+        if (w <= 0 || h <= 0) {
+            return base;
         }
-        /* Отступ под цифры: 1.13*R + запас должны влезать в половину
-           короткой стороны. */
-        base = Math.min(base, (Math.min(w, h) / 2.0f) * 0.74f);
-        this.radius = base;
+        float u = Math.max(dp(16.0f), Math.min(w, h) / 28.0f);
+        float margin = u * 0.55f;
+        float left = this.safeLeft + margin;
+        float top = this.safeTop + margin;
+        float gap = u * 0.45f;
+
+        float wc = weatherCardWidth(w, h, u);
+        float hc = measureWeatherHeight(wc, u);
+        float cx = w / 2.0f;
+        float cy = h / 2.0f;
+        /* Ближайшая к центру точка карточки — её правый нижний угол. */
+        float dx = cx - (left + wc);
+        float dy = cy - (top + hc);
+        float corner = (float) Math.hypot(dx, dy);
+        /* Цифры стоят на radius*1.13, поэтому делим запас на 1.13. */
+        float clearLimit = (corner - gap) / 1.13f;
+        if (clearLimit > dp(60.0f)) {
+            base = Math.min(base, clearLimit);
+        }
+        return base;
+    }
+
+    /* Высота карточки погоды — та же формула, что и при рисовании. */
+    private final float measureWeatherHeight(float width, float u) {
+        float pad = u * 0.6f;
+        float gap = u * 0.14f;
+        this.temperaturePaint.setTextSize(u * 1.4f);
+        this.descriptionPaint.setTextSize(u * 0.42f);
+        Paint.FontMetrics tempMetrics = this.temperaturePaint.getFontMetrics();
+        float tempHeight = tempMetrics.descent - tempMetrics.ascent;
+        Paint.FontMetrics descMetrics = this.descriptionPaint.getFontMetrics();
+        float lineHeight = descMetrics.descent - descMetrics.ascent;
+
+        float iconSize = u * 1.0f;
+        float headHeight = Math.max(iconSize, tempHeight);
+        boolean hasCity = this.cityName != null && !this.cityName.isEmpty();
+        boolean hasRange = this.weather != null
+                && this.weather.todayMax != null && this.weather.todayMin != null;
+        boolean hasForecast = this.showForecast && this.weather != null
+                && !this.weather.days.isEmpty();
+        boolean hasSun = this.showSun && this.weather != null
+                && (this.weather.sunrise != null || this.weather.sunset != null);
+        int forecastRows = hasForecast ? Math.min(4, this.weather.days.size()) : 0;
+        float forecastHeight = hasForecast ? forecastRows * (u * 1.05f) : 0.0f;
+        float beforeSun = hasSun ? u * 0.5f : 0.0f;
+        float sunHeight = hasSun ? u * 1.75f : 0.0f;
+
+        float contentHeight = headHeight
+                + gap + lineHeight
+                + (hasCity ? gap + lineHeight : 0.0f)
+                + (hasRange ? gap + lineHeight : 0.0f)
+                + (hasForecast ? gap + forecastHeight : 0.0f)
+                + beforeSun
+                + sunHeight;
+        return pad * 2.0f + contentHeight;
     }
 
     private final void drawOverlays(Canvas canvas) {
-        radiusForView();
+        int w = getWidth();
+        int h = getHeight();
         float u = unit();
 
+        /* Радиус уже посчитан в radiusForView() с учётом карточки погоды. */
         float margin = u * 0.55f;
         float left = this.safeLeft + margin;
-        float right = getWidth() - this.safeRight - margin;
+        float right = w - this.safeRight - margin;
         float top = this.safeTop + margin;
-        float bottom = getHeight() - this.safeBottom - margin;
+        float bottom = h - this.safeBottom - margin;
 
-        /* Ширина карточки погоды: Made wider (38% vs 33%) and taller proportionally. */
-        float weatherWidth = Math.min(getWidth() * 0.38f, u * 19.0f);
-        weatherWidth = Math.max(weatherWidth, u * 11.0f);
+        /* Единый источник ширины погоды — та же, что в dialRadius(). */
+        float weatherWidth = weatherCardWidth(w, h, u);
 
         float weatherBottom = top + drawWeatherCard(canvas, left, top, weatherWidth, u);
 
-        /* Карточка времени: часы сверху, день недели ниже с равными отступами,
-           дата внизу по центру. */
         float timeWidth = measureTimeCardWidth(u);
         drawTimeCard(canvas, right - timeWidth, top, timeWidth, u);
 
-        /* Высота времени + отступ до таблеток. */
-        float timeCardHeight = timeWidth; // width is enough, height is inside drawTimeCard
-        drawStatusPills(canvas, margin, weatherBottom + timeCardHeight + u * 0.20f, u);
+        /* Пилюлы под узкой погодной колонкой. */
+        drawStatusPills(canvas, margin, weatherBottom + u * 0.35f, u);
 
         if (this.showMoon) {
-            float moonWidth = Math.min(u * 6.4f, weatherWidth * 0.66f);
-            float moonHeight = moonWidth * 1.05f;
+            float moonWidth = Math.min(u * 6.0f, weatherWidth * 0.85f);
+            float moonHeight = moonWidth * 1.15f;
             drawMoonCard(canvas, left, bottom - moonHeight, moonWidth, u);
         }
         drawGearButton(canvas, right, bottom);
@@ -1454,9 +1529,8 @@ public final class ClockView extends View {
         if (!this.showWifi && !this.showBattery) {
             return;
         }
-        /* Таблетки ниже: 1.30u вместо 1.45u, чтобы меньше перекрывать погоду. */
-        float pillHeight = u * 1.30f;
-        float textSize = u * 0.48f;
+        float pillHeight = u * 1.25f;
+        float textSize = u * 0.46f;
         this.cornerPaint.setTextSize(textSize);
         this.cornerPaint.setTextAlign(Paint.Align.LEFT);
         Paint.FontMetrics fm = this.cornerPaint.getFontMetrics();
@@ -1587,8 +1661,8 @@ public final class ClockView extends View {
         Paint.FontMetrics dateMetrics = this.descriptionPaint.getFontMetrics();
         float dateHeight = dateMetrics.descent - dateMetrics.ascent;
 
+        /* Равные промежутки между тремя строками. */
         float gap = u * 0.18f;
-        /* Высота карточки: падинг сверху + время + зазор + день недели + падинг + дата */
         float cardHeight = pad * 2.0f + timeHeight + gap + dayHeight + gap + dateHeight;
         RectF card = new RectF(left, top, left + width, top + cardHeight);
         this.widgetFillPaint.setColor(withAlpha(-1, 10));
@@ -1598,27 +1672,27 @@ public final class ClockView extends View {
         canvas.drawRoundRect(card, r, r, this.widgetBorderPaint);
 
         float textLeft = left + pad;
-
-        /* 1. Время — сверху по левому краю с отступом. */
-        this.timePaint.setTextAlign(Paint.Align.LEFT);
+        float centerX = left + width / 2.0f;
         this.timePaint.setColor(withAlpha(this.palette.getHourHand(), 245));
+        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 178));
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 128));
+
+        /* 1. Часы — сверху слева. */
+        this.timePaint.setTextAlign(Paint.Align.LEFT);
         float lineTop = top + pad;
         canvas.drawText(this.cachedTimeText, textLeft, lineTop - timeMetrics.ascent,
                 this.timePaint);
 
-        /* 2. День недели — ниже по центру с равными отступами по бокам. */
-        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
-        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 178));
-        float dayX = left + (width - pad * 2) / 2.0f;  // centered horizontally
-        lineTop = top + pad + timeHeight + gap;
-        canvas.drawText(this.cachedWeekday, dayX, lineTop - dayMetrics.ascent,
+        /* 2. День недели — ниже, по центру с равными полями. */
+        this.cornerPaint.setTextAlign(Paint.Align.CENTER);
+        lineTop += timeHeight + gap;
+        canvas.drawText(this.cachedWeekday, centerX, lineTop - dayMetrics.ascent,
                 this.cornerPaint);
 
-        /* 3. Дата — внизу по центру. */
+        /* 3. Дата — ещё ниже, по центру карточки. */
         this.descriptionPaint.setTextAlign(Paint.Align.CENTER);
-        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 128));
-        lineTop = top + pad + timeHeight + gap + dayHeight + gap;
-        canvas.drawText(this.cachedDateText, left + width / 2.0f, lineTop - dateMetrics.ascent,
+        lineTop += dayHeight + gap;
+        canvas.drawText(this.cachedDateText, centerX, lineTop - dateMetrics.ascent,
                 this.descriptionPaint);
 
         this.timeHitRect.set(card);
@@ -1648,7 +1722,10 @@ public final class ClockView extends View {
                 && !this.weather.days.isEmpty();
         boolean hasSun = this.showSun && this.weather != null
                 && (this.weather.sunrise != null || this.weather.sunset != null);
-        float forecastHeight = hasForecast ? u * 1.7f : 0.0f;
+        /* Прогноз вертикальный (строки), чтобы карточка была УЗКОЙ и ВЫСОКОЙ. */
+        int forecastRows = hasForecast ? Math.min(4, this.weather.days.size()) : 0;
+        float forecastRowH = u * 1.05f;
+        float forecastHeight = hasForecast ? forecastRows * forecastRowH : 0.0f;
         float beforeSun = hasSun ? u * 0.5f : 0.0f;
         float sunHeight = hasSun ? u * 1.75f : 0.0f;
 
@@ -1732,7 +1809,7 @@ public final class ClockView extends View {
                 Math.round(this.weather.temperature.floatValue()));
     }
 
-    /* Прогноз на 4 дня, начиная с сегодня. */
+    /* Прогноз вертикальный: по строке на день — карточка узкая и высокая. */
     private final void drawForecast(Canvas canvas, float left, float top, float width,
                                     float height, float u) {
         List<WeatherData.Day> days = this.weather.days;
@@ -1740,40 +1817,38 @@ public final class ClockView extends View {
         if (count == 0) {
             return;
         }
-        float columnWidth = Math.min(u * 2.7f, width / count);
-        float blockWidth = columnWidth * count;
-        float blockLeft = left + (width - blockWidth) / 2.0f;
-
-        float labelSize = u * 0.38f;
-        float tempSize = u * 0.4f;
-        this.descriptionPaint.setTextAlign(Paint.Align.CENTER);
+        float rowH = height / count;
+        float labelSize = u * 0.42f;
+        float tempSize = u * 0.42f;
+        float iconSize = Math.min(u * 0.62f, rowH * 0.72f);
 
         this.descriptionPaint.setTextSize(labelSize);
         Paint.FontMetrics fm = this.descriptionPaint.getFontMetrics();
-        float labelHeight = fm.descent - fm.ascent;
-        this.descriptionPaint.setTextSize(tempSize);
-        Paint.FontMetrics fm2 = this.descriptionPaint.getFontMetrics();
-        float tempLine = fm2.descent - fm2.ascent;
-        float iconSize = Math.min(u * 0.72f, height - labelHeight - tempLine - u * 0.14f);
-        iconSize = Math.max(iconSize, u * 0.3f);
+        float textH = fm.descent - fm.ascent;
 
         for (int i = 0; i < count; i++) {
             WeatherData.Day day = days.get(i);
-            float cx = blockLeft + columnWidth * i + columnWidth / 2.0f;
-            float y = top;
+            float rowTop = top + rowH * i;
+            float cy = rowTop + rowH / 2.0f;
+            float textBaseline = cy - (fm.ascent + fm.descent) / 2.0f;
 
+            /* Слева день недели. */
             this.descriptionPaint.setTextSize(labelSize);
+            this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
             this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 158));
-            canvas.drawText(WeatherHelper.dayLabel(i), cx, y - fm.ascent, this.descriptionPaint);
-            y += labelHeight + u * 0.05f;
+            canvas.drawText(WeatherHelper.dayLabel(i), left, textBaseline,
+                    this.descriptionPaint);
 
-            drawWeatherIcon(canvas, day.weatherCode, cx - iconSize / 2.0f, y, iconSize);
-            y += iconSize + u * 0.04f;
+            /* Иконка справа. */
+            drawWeatherIcon(canvas, day.weatherCode, left + width - iconSize, cy - iconSize / 2.0f,
+                    iconSize);
 
-            this.descriptionPaint.setTextSize(tempSize);
+            /* Температуры по центру справа, перед иконкой. */
+            this.descriptionPaint.setTextAlign(Paint.Align.RIGHT);
             this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 205));
-            canvas.drawText(Math.round(day.max) + "° " + Math.round(day.min) + "°",
-                    cx, y - fm2.ascent, this.descriptionPaint);
+            String temps = Math.round(day.max) + "° " + Math.round(day.min) + "°";
+            canvas.drawText(temps, left + width - iconSize - u * 0.25f, textBaseline,
+                    this.descriptionPaint);
         }
 
         this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
