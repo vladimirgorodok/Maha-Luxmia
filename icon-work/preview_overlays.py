@@ -137,15 +137,17 @@ pad = U * 0.6
 f_temp = font(U * 1.4, True)
 f_desc = font(U * 0.42)
 temp_h, line_h = th(f_temp), th(f_desc)
-icon = U * 1.0
+icon = U * 1.45
 head = max(icon, temp_h)
 g = U * 0.14
+f_city = font(U * 0.48, True)
+city_h = th(f_city)
 forecast_rows = 4
 forecast_row_h = U * 1.05
 forecast_h = forecast_rows * forecast_row_h
 before_sun = U * 0.5
 sun_h = U * 2.0
-weather_h = pad * 2 + head + g + line_h + g + line_h + g + line_h + g + forecast_h + before_sun + sun_h
+weather_h = pad * 2 + head + g + line_h + g + city_h + g + line_h + g + forecast_h + before_sun + sun_h
 card([left, top, left + weather_w, top + weather_h], U * 0.7)
 
 y = top + pad
@@ -159,10 +161,10 @@ d.text((left + pad + icon + U * .3, y + head / 2), "-4°", fill=TEXT, anchor="lm
 y += head + g
 d.text((left + pad, bl(y, f_desc)), "Снег", fill=(235, 242, 252), font=f_desc, anchor="ls")
 y += line_h + g
-d.text((left + pad, bl(y, f_desc)),
-       ellipsize("Солнечногорский р-н", f_desc, weather_w - pad * 2 - U * .6),
-       fill=MUTED, font=f_desc, anchor="ls")
-y += line_h + g
+d.text((left + pad, bl(y, f_city)),
+       ellipsize("Солнечногорский р-н", f_city, weather_w - pad * 2 - U * .6),
+       fill=(200, 214, 232), font=f_city, anchor="ls")
+y += city_h + g
 d.text((left + pad, bl(y, f_desc)), "Макс -1°  Мин -5°", fill=(200, 214, 232), font=f_desc, anchor="ls")
 y += line_h + g
 
@@ -202,7 +204,7 @@ for k in range(120):
 # ---- время: по содержимому ----
 f_time = font(U * 1.6, True)
 f_day = font(U * .52)
-f_date = font(U * .45)
+f_date = font(U * .45, True)
 w_time = max(d.textlength("00:00", font=f_time), d.textlength("Воскресенье", font=f_day),
              d.textlength("00.00.0000", font=f_date)) + U * 1.1
 th_t, dh, dath = th(f_time), th(f_day), th(f_date)
@@ -214,7 +216,7 @@ d.text((tl + pad, bl(line, f_time)), "21:15", fill=TEXT, font=f_time, anchor="ls
 line += th_t + U * .18
 d.text(((tl + right) / 2, bl(line, f_day)), "Среда", fill=(200, 212, 230), font=f_day, anchor="ms")
 line += dh + U * .18
-d.text(((tl + right) / 2, bl(line, f_date)), "09.12.2026", fill=MUTED, font=f_date, anchor="ms")
+d.text(((tl + right) / 2, bl(line, f_date)), "09.12.2026", fill=(200, 214, 232), font=f_date, anchor="ms")
 
 # ---- пилюли ----
 pill_h = U * 1.25

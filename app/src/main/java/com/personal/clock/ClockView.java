@@ -1459,7 +1459,16 @@ public final class ClockView extends View {
         Paint.FontMetrics descMetrics = this.descriptionPaint.getFontMetrics();
         float lineHeight = descMetrics.descent - descMetrics.ascent;
 
-        float iconSize = u * 1.0f;
+        /* Город — жирнее и крупнее, у него своя строка. */
+        this.descriptionPaint.setTextSize(u * 0.48f);
+        this.descriptionPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        Paint.FontMetrics cityFm = this.descriptionPaint.getFontMetrics();
+        float cityHeight = cityFm.descent - cityFm.ascent;
+        this.descriptionPaint.setTypeface(Typeface.DEFAULT);
+        this.descriptionPaint.setTextSize(u * 0.42f);
+
+        /* Пространство позволяет — пиктограмма погоды крупнее. */
+        float iconSize = u * 1.45f;
         float headHeight = Math.max(iconSize, tempHeight);
         boolean hasCity = this.cityName != null && !this.cityName.isEmpty();
         boolean hasRange = this.weather != null
@@ -1475,7 +1484,7 @@ public final class ClockView extends View {
 
         float contentHeight = headHeight
                 + gap + lineHeight
-                + (hasCity ? gap + lineHeight : 0.0f)
+                + (hasCity ? gap + cityHeight : 0.0f)
                 + (hasRange ? gap + lineHeight : 0.0f)
                 + (hasForecast ? gap + forecastHeight : 0.0f)
                 + beforeSun
@@ -1675,7 +1684,9 @@ public final class ClockView extends View {
 
         this.timePaint.setTextSize(u * 1.6f);
         this.cornerPaint.setTextSize(u * 0.52f);
+        /* Дата — жирная, поэтому и меряем её жирным шрифтом. */
         this.descriptionPaint.setTextSize(u * 0.45f);
+        this.descriptionPaint.setTypeface(Typeface.DEFAULT_BOLD);
         Paint.FontMetrics timeMetrics = this.timePaint.getFontMetrics();
         float timeHeight = timeMetrics.descent - timeMetrics.ascent;
         Paint.FontMetrics dayMetrics = this.cornerPaint.getFontMetrics();
@@ -1697,7 +1708,8 @@ public final class ClockView extends View {
         float centerX = left + width / 2.0f;
         this.timePaint.setColor(withAlpha(this.palette.getHourHand(), 245));
         this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 178));
-        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 128));
+        /* Дата жирная и чуть контрастнее (было 128). */
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 185));
 
         /* 1. Часы — сверху слева. */
         this.timePaint.setTextAlign(Paint.Align.LEFT);
@@ -1716,6 +1728,8 @@ public final class ClockView extends View {
         lineTop += dayHeight + gap;
         canvas.drawText(this.cachedDateText, centerX, lineTop - dateMetrics.ascent,
                 this.descriptionPaint);
+        /* Возвращаем обычный шрифт (paint общий). */
+        this.descriptionPaint.setTypeface(Typeface.DEFAULT);
 
         this.timeHitRect.set(card);
         return cardHeight;
@@ -1735,7 +1749,8 @@ public final class ClockView extends View {
         Paint.FontMetrics descMetrics = this.descriptionPaint.getFontMetrics();
         float lineHeight = descMetrics.descent - descMetrics.ascent;
 
-        float iconSize = u * 1.0f;
+        /* Пространство позволяет — пиктограмма погоды крупнее. */
+        float iconSize = u * 1.45f;
         float headHeight = Math.max(iconSize, tempHeight);
         boolean hasCity = this.cityName != null && !this.cityName.isEmpty();
         boolean hasRange = this.weather != null
@@ -1751,9 +1766,18 @@ public final class ClockView extends View {
         float beforeSun = hasSun ? u * 0.5f : 0.0f;
         float sunHeight = hasSun ? u * 2.0f : 0.0f;
 
+        /* Город — крупнее и жирнее; своя строка и своя метрика. */
+        this.descriptionPaint.setTextSize(u * 0.48f);
+        this.descriptionPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        Paint.FontMetrics cityFm = this.descriptionPaint.getFontMetrics();
+        float cityHeight = cityFm.descent - cityFm.ascent;
+        /* Возвращаем обычный шрифт, чтобы описание ниже рисовалось как раньше. */
+        this.descriptionPaint.setTypeface(Typeface.DEFAULT);
+        this.descriptionPaint.setTextSize(u * 0.42f);
+
         float contentHeight = headHeight
                 + gap + lineHeight
-                + (hasCity ? gap + lineHeight : 0.0f)
+                + (hasCity ? gap + cityHeight : 0.0f)
                 + (hasRange ? gap + lineHeight : 0.0f)
                 + (hasForecast ? gap + forecastHeight : 0.0f)
                 + beforeSun
@@ -1784,18 +1808,24 @@ public final class ClockView extends View {
         y += lineHeight + gap;
 
         if (hasCity) {
-            this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 130));
+            /* Более контрастный и жирный город — свой шрифт только для него. */
+            this.descriptionPaint.setTextSize(u * 0.48f);
+            this.descriptionPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 205));
             String cityText = ellipsize(this.cityName, this.descriptionPaint, innerWidth - u * 0.6f);
-            canvas.drawText(cityText, left + pad, y - descMetrics.ascent, this.descriptionPaint);
+            canvas.drawText(cityText, left + pad, y - cityFm.ascent, this.descriptionPaint);
             if (this.locationRefreshing) {
                 float cityWidth = this.descriptionPaint.measureText(cityText);
                 this.refreshPaint.setColor(withAlpha(this.palette.getAccent(), 200));
                 drawRefreshIcon(canvas, left + pad + cityWidth + u * 0.35f,
-                        y + lineHeight / 2.0f, u * 0.2f);
+                        y + cityHeight / 2.0f, u * 0.2f);
             }
-            this.cityHitRect.set(left, y - descMetrics.ascent, left + width,
-                    y - descMetrics.descent + gap);
-            y += lineHeight + gap;
+            this.cityHitRect.set(left, y - cityFm.ascent, left + width,
+                    y - cityFm.descent + gap);
+            y += cityHeight + gap;
+            /* Возвращаем обычный шрифт для строк ниже. */
+            this.descriptionPaint.setTypeface(Typeface.DEFAULT);
+            this.descriptionPaint.setTextSize(u * 0.42f);
         }
 
         if (hasRange) {
