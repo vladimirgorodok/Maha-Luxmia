@@ -1471,7 +1471,7 @@ public final class ClockView extends View {
         int forecastRows = hasForecast ? Math.min(4, this.weather.days.size()) : 0;
         float forecastHeight = hasForecast ? forecastRows * (u * 1.05f) : 0.0f;
         float beforeSun = hasSun ? u * 0.5f : 0.0f;
-        float sunHeight = hasSun ? u * 1.75f : 0.0f;
+        float sunHeight = hasSun ? u * 2.0f : 0.0f;
 
         float contentHeight = headHeight
                 + gap + lineHeight
@@ -1749,7 +1749,7 @@ public final class ClockView extends View {
         float forecastRowH = u * 1.05f;
         float forecastHeight = hasForecast ? forecastRows * forecastRowH : 0.0f;
         float beforeSun = hasSun ? u * 0.5f : 0.0f;
-        float sunHeight = hasSun ? u * 1.75f : 0.0f;
+        float sunHeight = hasSun ? u * 2.0f : 0.0f;
 
         float contentHeight = headHeight
                 + gap + lineHeight
@@ -1884,9 +1884,15 @@ public final class ClockView extends View {
         }
         float labelSize = u * 0.38f;
         float valueSize = u * 0.55f;
+        /* Замеряем каждую строку её собственным шрифтом — иначе baseline
+           считается по чужой метрике и подпись липнет к времени. */
         this.descriptionPaint.setTextSize(labelSize);
-        Paint.FontMetrics fm = this.descriptionPaint.getFontMetrics();
-        float labelHeight = fm.descent - fm.ascent;
+        Paint.FontMetrics labelFm = this.descriptionPaint.getFontMetrics();
+        float labelHeight = labelFm.descent - labelFm.ascent;
+        this.descriptionPaint.setTextSize(valueSize);
+        Paint.FontMetrics valueFm = this.descriptionPaint.getFontMetrics();
+        float valueHeight = valueFm.descent - valueFm.ascent;
+        float lineGap = u * 0.22f;          /* просвет между подписью и временем */
 
         String rise = sunrise == null ? "--:--" : sunrise;
         String set = sunset == null ? "--:--" : sunset;
@@ -1894,28 +1900,31 @@ public final class ClockView extends View {
         float sunSize = u * 0.9f;
         float centerX = left + width / 2.0f;
 
+        /* Подпись «Восход» на высоте labelHeight от верха. */
+        float labelBaseline = top - labelFm.ascent;
+        float valueBaseline = labelBaseline + labelFm.descent + lineGap - valueFm.ascent;
+
         this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
         this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 158));
-        canvas.drawText("Восход", left, top - fm.ascent, this.descriptionPaint);
+        this.descriptionPaint.setTextSize(labelSize);
+        canvas.drawText("Восход", left, labelBaseline, this.descriptionPaint);
         this.descriptionPaint.setColor(withAlpha(this.palette.getAccent(), 242));
         this.descriptionPaint.setTextSize(valueSize);
-        canvas.drawText(rise, left, top + labelHeight + u * 0.08f - fm.ascent,
-                this.descriptionPaint);
+        canvas.drawText(rise, left, valueBaseline, this.descriptionPaint);
 
-        this.descriptionPaint.setTextSize(labelSize);
         this.descriptionPaint.setTextAlign(Paint.Align.RIGHT);
         this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 158));
-        canvas.drawText("Закат", left + width, top - fm.ascent, this.descriptionPaint);
+        this.descriptionPaint.setTextSize(labelSize);
+        canvas.drawText("Закат", left + width, labelBaseline, this.descriptionPaint);
         this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 242));
         this.descriptionPaint.setTextSize(valueSize);
-        canvas.drawText(set, left + width, top + labelHeight + u * 0.08f - fm.ascent,
-                this.descriptionPaint);
+        canvas.drawText(set, left + width, valueBaseline, this.descriptionPaint);
 
         this.iconPaint.setColor(withAlpha(this.palette.getAccent(), 225));
         this.iconPaint.setStrokeWidth(u * 0.09f);
         drawSun(canvas, centerX, top + labelHeight / 2.0f, sunSize * 0.20f);
 
-        float barTop = top + labelHeight + u * 1.0f;
+        float barTop = valueBaseline + valueFm.descent + u * 0.35f;
         RectF bar = new RectF(left, barTop, left + width, barTop + u * 0.08f);
         this.glowPaint.setShader(new android.graphics.LinearGradient(
                 left, barTop, left + width, barTop,

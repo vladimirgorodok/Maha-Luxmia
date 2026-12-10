@@ -144,7 +144,7 @@ forecast_rows = 4
 forecast_row_h = U * 1.05
 forecast_h = forecast_rows * forecast_row_h
 before_sun = U * 0.5
-sun_h = U * 1.75
+sun_h = U * 2.0
 weather_h = pad * 2 + head + g + line_h + g + line_h + g + line_h + g + forecast_h + before_sun + sun_h
 card([left, top, left + weather_w, top + weather_h], U * 0.7)
 
@@ -182,14 +182,17 @@ for i in range(4):
 y += forecast_h + g + before_sun
 
 f_lab2, f_val2 = font(U * .38), font(U * .55, True)
-lab2 = th(f_lab2)
+lab2 = th(f_lab2); val2h = th(f_val2)
+lineGap = U * .22
+labelBase = bl(y, f_lab2)
+valueBase = labelBase + f_lab2.getmetrics()[1] + lineGap + f_val2.getmetrics()[0]
 center = left + pad + inner / 2
-d.text((left + pad, bl(y, f_lab2)), "Восход", fill=MUTED, font=f_lab2, anchor="ls")
-d.text((left + pad, bl(y + lab2 + U * .08, f_val2)), "08:50", fill=ACCENT, font=f_val2, anchor="ls")
-d.text((left + pad + inner, bl(y, f_lab2)), "Закат", fill=MUTED, font=f_lab2, anchor="rs")
-d.text((left + pad + inner, bl(y + lab2 + U * .08, f_val2)), "15:56", fill=TEXT, font=f_val2, anchor="rs")
+d.text((left + pad, labelBase), "Восход", fill=MUTED, font=f_lab2, anchor="ls")
+d.text((left + pad, valueBase), "08:50", fill=ACCENT, font=f_val2, anchor="ls")
+d.text((left + pad + inner, labelBase), "Закат", fill=MUTED, font=f_lab2, anchor="rs")
+d.text((left + pad + inner, valueBase), "15:56", fill=TEXT, font=f_val2, anchor="rs")
 sun_icon(center, y + lab2 / 2, U * .9 * .20, w=max(2, int(U * .09)))
-bar_y = y + lab2 + U * 1.0
+bar_y = valueBase + f_val2.getmetrics()[1] + U * .35
 for k in range(120):
     t2 = k / 119
     c = tuple(int(ACCENT[j] * (1 - t2) + AMBER[j] * t2) for j in range(3))
