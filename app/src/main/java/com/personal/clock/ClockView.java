@@ -1507,9 +1507,9 @@ public final class ClockView extends View {
         drawStatusPills(canvas, margin, weatherBottom + u * 0.35f, u);
 
         if (this.showMoon) {
-            float moonWidth = Math.min(u * 6.0f, weatherWidth * 0.85f);
-            float moonHeight = moonWidth * 1.15f;
-            drawMoonCard(canvas, left, bottom - moonHeight, moonWidth, u);
+            /* drawMoonCard сам считает размер по содержимому и рисует вверх
+               от переданной нижней границы. */
+            drawMoonCard(canvas, left, bottom, u);
         }
         drawGearButton(canvas, right, bottom);
     }
@@ -1552,9 +1552,11 @@ public final class ClockView extends View {
             canvas.drawRoundRect(pill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetFillPaint);
             canvas.drawRoundRect(pill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetBorderPaint);
             this.iconPaint.setColor(withAlpha(this.palette.getAccent(), 232));
-            this.iconPaint.setStrokeWidth(u * 0.07f);
-            drawWifiIcon(canvas, pill.left + u * 0.72f, topOverride + pillHeight / 2.0f,
-                    u * 0.46f);
+            this.iconPaint.setStrokeWidth(u * 0.075f);
+            float wifiR = u * 0.5f;
+            float wifiCenterY = topOverride + pillHeight / 2.0f;
+            /* Глиф растёт вверх от нижней точки; центрируем по высоте пилюли. */
+            drawWifiIcon(canvas, pill.left + u * 0.85f, wifiCenterY + wifiR / 2.0f, wifiR);
             this.cornerPaint.setColor(withAlpha(this.palette.getText(), 230));
             canvas.drawText(ellipsize(wifi, this.cornerPaint, maxText),
                     pill.left + u * 1.55f, textTop - fm.ascent, this.cornerPaint);
@@ -1564,15 +1566,20 @@ public final class ClockView extends View {
             return;
         }
         String percent = this.batteryPercent >= 0 ? this.batteryPercent + "%" : "--";
-        float pillWidth = u * 1.9f + this.cornerPaint.measureText("100%") + u * 0.7f;
+        /* Шире — под иконку, пробел и проценты. */
+        float iconW = u * 0.95f;
+        float iconGap = u * 0.4f;        /* явный пробел между иконкой и цифрами */
+        float pillWidth = u * 0.65f + iconW + iconGap
+                + this.cornerPaint.measureText("100%") + u * 0.6f;
         RectF pill = new RectF(rightEdge - pillWidth, topOverride, rightEdge,
                 topOverride + pillHeight);
         canvas.drawRoundRect(pill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetFillPaint);
         canvas.drawRoundRect(pill, pillHeight / 2.0f, pillHeight / 2.0f, this.widgetBorderPaint);
         drawBatteryIcon(canvas, pill.left + u * 0.65f, topOverride + pillHeight * 0.3f,
-                u * 0.95f, u * 0.5f, batteryColor(this.batteryPercent));
+                iconW, u * 0.5f, batteryColor(this.batteryPercent));
         this.cornerPaint.setColor(withAlpha(this.palette.getText(), 230));
-        canvas.drawText(percent, pill.left + u * 1.6f, textTop - fm.ascent, this.cornerPaint);
+        canvas.drawText(percent, pill.left + u * 0.65f + iconW + iconGap,
+                textTop - fm.ascent, this.cornerPaint);
     }
 
     private final int batteryColor(int percent) {
@@ -1588,16 +1595,31 @@ public final class ClockView extends View {
         return withAlpha(this.palette.getText(), 235);
     }
 
-    private final void drawWifiIcon(Canvas canvas, float cx, float topC, float r) {
-        for (int i = 0; i < 3; i++) {
-            RectF arc = new RectF(cx - r, topC - r * (1.0f - 0.16f * i),
-                    cx + r, topC + r * (1.62f - 0.16f * i));
-            canvas.drawArc(arc, -140.0f, 100.0f, false, this.iconPaint);
-        }
+    /* Классический значок Wi-Fi: точка внизу и три концентрические дуги,
+       расходящиеся ВВЕРХ от одной точки. */
+    private final void drawWifiIcon(Canvas canvas, float cx, float bottomC, float r) {
         Paint.Style old = this.iconPaint.getStyle();
+        boolean oldAA = this.iconPaint.isAntiAlias();
+        this.iconPaint.setAntiAlias(true);
+        this.iconPaint.setStyle(Paint.Style.STROKE);
+        this.iconPaint.setStrokeCap(Paint.Cap.ROUND);
+
+        /* Точка-основание. */
         this.iconPaint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(cx, topC + r * 0.72f, r * 0.17f, this.iconPaint);
+        float dotR = Math.max(dp(1.5f), r * 0.14f);
+        canvas.drawCircle(cx, bottomC - dotR, dotR, this.iconPaint);
+
+        /* Три дуги радиусом r, 0.72r, 0.44r; углы от -45° до -135° (вверх). */
+        this.iconPaint.setStyle(Paint.Style.STROKE);
+        float dotY = bottomC - dotR;
+        for (int i = 0; i < 3; i++) {
+            float rr = r * (1.0f - 0.28f * i);
+            RectF arc = new RectF(cx - rr, dotY - rr, cx + rr, dotY + rr);
+            canvas.drawArc(arc, -135.0f, 90.0f, false, this.iconPaint);
+        }
+
         this.iconPaint.setStyle(old);
+        this.iconPaint.setAntiAlias(oldAA);
     }
 
     private final void drawBatteryIcon(Canvas canvas, float left, float top, float width,
@@ -1868,7 +1890,8 @@ public final class ClockView extends View {
 
         String rise = sunrise == null ? "--:--" : sunrise;
         String set = sunset == null ? "--:--" : sunset;
-        float sunSize = u * 0.5f;
+        /* Солнце покрупнее — заметный разделитель между восходом и закатом. */
+        float sunSize = u * 0.9f;
         float centerX = left + width / 2.0f;
 
         this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
@@ -1889,8 +1912,8 @@ public final class ClockView extends View {
                 this.descriptionPaint);
 
         this.iconPaint.setColor(withAlpha(this.palette.getAccent(), 225));
-        this.iconPaint.setStrokeWidth(u * 0.06f);
-        drawSun(canvas, centerX, top + labelHeight / 2.0f, sunSize * 0.17f);
+        this.iconPaint.setStrokeWidth(u * 0.09f);
+        drawSun(canvas, centerX, top + labelHeight / 2.0f, sunSize * 0.20f);
 
         float barTop = top + labelHeight + u * 1.0f;
         RectF bar = new RectF(left, barTop, left + width, barTop + u * 0.08f);
@@ -1905,35 +1928,10 @@ public final class ClockView extends View {
         this.descriptionPaint.setTextSize(u * 0.42f);
     }
 
-    /* ---------- Луна: узкая и высокая ---------- */
-    private final void drawMoonCard(Canvas canvas, float left, float top, float width, float u) {
+    /* ---------- Луна: карточка ровно по содержимому ---------- */
+    private final void drawMoonCard(Canvas canvas, float left, float top, float u) {
         Moon moon = moonCached();
-        float height = width * 1.05f;
-        RectF card = new RectF(left, top, left + width, top + height);
-        this.widgetFillPaint.setColor(withAlpha(-1, 10));
-        this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 34));
-        float r = u * 0.7f;
-        canvas.drawRoundRect(card, r, r, this.widgetFillPaint);
-        canvas.drawRoundRect(card, r, r, this.widgetBorderPaint);
 
-        float moonSize = Math.min(width * 0.46f, u * 2.0f);
-        float moonCx = left + width / 2.0f;
-        float moonCy = top + u * 0.65f + moonSize / 2.0f;
-        drawMoonPhase(canvas, moonCx, moonCy, moonSize / 2.0f, moon);
-
-        float inner = width - u * 0.7f;
-        this.cornerPaint.setTextSize(u * 0.46f);
-        this.cornerPaint.setTextAlign(Paint.Align.CENTER);
-        Paint.FontMetrics fm = this.cornerPaint.getFontMetrics();
-        float nameTop = moonCy + moonSize / 2.0f + u * 0.3f;
-        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 232));
-        canvas.drawText(ellipsize(moon.name, this.cornerPaint, inner),
-                moonCx, nameTop - fm.ascent, this.cornerPaint);
-
-        this.descriptionPaint.setTextSize(u * 0.36f);
-        this.descriptionPaint.setTextAlign(Paint.Align.CENTER);
-        Paint.FontMetrics smallFm = this.descriptionPaint.getFontMetrics();
-        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 140));
         String detail;
         if (moon.daysToFull == 0) {
             detail = moon.illuminationPercent() + "% · полнолуние";
@@ -1942,11 +1940,56 @@ public final class ClockView extends View {
         } else {
             detail = moon.illuminationPercent() + "% · полнолуние " + moon.daysToFull + " дн.";
         }
-        canvas.drawText(ellipsize(detail, this.descriptionPaint, inner),
-                moonCx, nameTop + (fm.descent - fm.ascent) + u * 0.1f - smallFm.ascent,
-                this.descriptionPaint);
+
+        float pad = u * 0.55f;
+        float iconR = u * 0.85f;          /* радиус иконки фазы */
+        float iconBox = iconR * 2.0f;
+        float gap = u * 0.35f;
+
+        float nameSize = u * 0.46f;
+        float detailSize = u * 0.36f;
+        this.cornerPaint.setTextSize(nameSize);
+        float nameW = this.cornerPaint.measureText(moon.name);
+        this.descriptionPaint.setTextSize(detailSize);
+        float detailW = this.descriptionPaint.measureText(detail);
+
+        Paint.FontMetrics nameFm = this.cornerPaint.getFontMetrics();
+        float nameH = nameFm.descent - nameFm.ascent;
+        Paint.FontMetrics detailFm = this.descriptionPaint.getFontMetrics();
+        float detailH = detailFm.descent - detailFm.ascent;
+        float textBlockH = nameH + u * 0.08f + detailH;
+
+        float textW = Math.max(nameW, detailW);
+        /* Ширина = поля + иконка + зазор + текст. Высота = по большей из
+           (иконка) и (две строки), плюс поля. */
+        float width = pad * 2f + iconBox + gap + textW;
+        float height = pad * 2f + Math.max(iconBox, textBlockH);
+
+        float cardTop = top - height;
+        RectF card = new RectF(left, cardTop, left + width, top);
+        this.widgetFillPaint.setColor(withAlpha(-1, 10));
+        this.widgetBorderPaint.setColor(withAlpha(this.palette.getAccent(), 34));
+        float r = u * 0.7f;
+        canvas.drawRoundRect(card, r, r, this.widgetFillPaint);
+        canvas.drawRoundRect(card, r, r, this.widgetBorderPaint);
+
+        /* Фаза слева, по вертикальному центру. */
+        float moonCx = left + pad + iconR;
+        float moonCy = cardTop + height / 2.0f;
+        drawMoonPhase(canvas, moonCx, moonCy, iconR, moon);
+
+        /* Текст справа: название сверху, подробности снизу. */
+        float textLeft = left + pad + iconBox + gap;
+        float blockTop = cardTop + (height - textBlockH) / 2.0f;
+        this.cornerPaint.setTextAlign(Paint.Align.LEFT);
+        this.cornerPaint.setColor(withAlpha(this.palette.getHourHand(), 232));
+        canvas.drawText(moon.name, textLeft, blockTop - nameFm.ascent, this.cornerPaint);
 
         this.descriptionPaint.setTextAlign(Paint.Align.LEFT);
+        this.descriptionPaint.setColor(withAlpha(this.palette.getHourHand(), 140));
+        canvas.drawText(detail, textLeft,
+                blockTop + nameH + u * 0.08f - detailFm.ascent, this.descriptionPaint);
+
         this.descriptionPaint.setTextSize(u * 0.42f);
         this.moonHitRect.set(card);
     }

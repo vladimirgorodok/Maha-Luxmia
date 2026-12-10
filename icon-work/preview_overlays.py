@@ -111,12 +111,13 @@ def sun_icon(x, y, r, w=2):
                 x + math.cos(a) * r * 2.0, y + math.sin(a) * r * 2.0], fill=AMBER, width=w)
 
 
-def wifi_icon(x, y, r, w):
+def wifi_icon(x, bottom, r, w):
+    dot_r = max(1.5 * DENS, r * 0.14)
+    d.ellipse([x - dot_r, bottom - dot_r * 2, x + dot_r, bottom], fill=ACCENT)
+    dot_y = bottom - dot_r
     for i in range(3):
-        rr_ = r * (1 - 0.16 * i)
-        d.arc([x - rr_, y - rr_ + i * r * 0.16, x + rr_, y + rr_ * 1.62 - i * r * 0.16],
-              -140, -40, fill=ACCENT, width=w)
-    d.ellipse([x - r * .17, y + r * .55, x + r * .17, y + r * .89], fill=ACCENT)
+        rr_ = r * (1 - 0.28 * i)
+        d.arc([x - rr_, dot_y - rr_, x + rr_, dot_y + rr_], 225, 315, fill=ACCENT, width=w)
 
 
 def battery_icon(x, y, w, h, pct):
@@ -187,7 +188,7 @@ d.text((left + pad, bl(y, f_lab2)), "Восход", fill=MUTED, font=f_lab2, anc
 d.text((left + pad, bl(y + lab2 + U * .08, f_val2)), "08:50", fill=ACCENT, font=f_val2, anchor="ls")
 d.text((left + pad + inner, bl(y, f_lab2)), "Закат", fill=MUTED, font=f_lab2, anchor="rs")
 d.text((left + pad + inner, bl(y + lab2 + U * .08, f_val2)), "15:56", fill=TEXT, font=f_val2, anchor="rs")
-sun_icon(center, y + lab2 / 2, U * .5 * .17, w=max(2, int(U * .06)))
+sun_icon(center, y + lab2 / 2, U * .9 * .20, w=max(2, int(U * .09)))
 bar_y = y + lab2 + U * 1.0
 for k in range(120):
     t2 = k / 119
@@ -221,34 +222,40 @@ txt_w = min(d.textlength(WIFI, font=f_pill), W * 0.30)
 pw = U * 1.9 + txt_w + U * .7
 d.rounded_rectangle([left, pill_y, left + pw, pill_y + pill_h], radius=pill_h / 2, fill=(18, 24, 38),
                     outline=(52, 74, 104), width=2)
-wifi_icon(left + U * .72, pill_y + pill_h / 2, U * .46, max(2, int(U * .07)))
+wifiR = U * .5
+wifi_icon(left + U * .85, pill_y + pill_h / 2 + wifiR / 2, wifiR, max(2, int(U * .075)))
 d.text((left + U * 1.55, bl(pill_y + text_top_off, f_pill)), ellipsize(WIFI, f_pill, txt_w),
        fill=TEXT, font=f_pill, anchor="ls")
 
-bpw = U * 1.9 + d.textlength("100%", font=f_pill) + U * .7
+iconW = U * .95; iconGap = U * .4
+bpw = U * .65 + iconW + iconGap + d.textlength("100%", font=f_pill) + U * .6
 bx0 = right - bpw
 d.rounded_rectangle([bx0, pill_y, right, pill_y + pill_h], radius=pill_h / 2, fill=(18, 24, 38),
                     outline=(52, 74, 104), width=2)
-battery_icon(bx0 + U * .65, pill_y + pill_h * .3, U * .95, U * .5, 93)
-d.text((bx0 + U * 1.6, bl(pill_y + text_top_off, f_pill)), "93%",
+battery_icon(bx0 + U * .65, pill_y + pill_h * .3, iconW, U * .5, 93)
+d.text((bx0 + U * .65 + iconW + iconGap, bl(pill_y + text_top_off, f_pill)), "93%",
        fill=TEXT, font=f_pill, anchor="ls")
 
-# ---- луна ----
-moon_w = min(U * 6.0, weather_w * 0.85)
-moon_h = moon_w * 1.15
+# ---- луна: карточка по содержимому ----
+detail_txt = "0% · полнолуние 14 дн."
+mpad = U * .55; iconR = U * .85; iconBox = iconR * 2; mgap = U * .35
+f_n, f_dt = font(U * .46), font(U * .36)
+nameW = d.textlength("Новолуние", font=f_n)
+detailW = d.textlength(detail_txt, font=f_dt)
+nameH, detailH = th(f_n), th(f_dt)
+textBlockH = nameH + U * .08 + detailH
+textW = max(nameW, detailW)
+moon_w = mpad * 2 + iconBox + mgap + textW
+moon_h = mpad * 2 + max(iconBox, textBlockH)
 mt = bottom - moon_h
 card([left, mt, left + moon_w, mt + moon_h], U * 0.7)
-ms = min(moon_w * .46, U * 2.0)
-mcx, mcy = left + moon_w / 2, mt + U * .65 + ms / 2
-d.ellipse([mcx - ms / 2, mcy - ms / 2, mcx + ms / 2, mcy + ms / 2], fill=(52, 60, 78))
-d.pieslice([mcx - ms / 2, mcy - ms / 2, mcx + ms / 2, mcy + ms / 2], 90, 270,
-           fill=(232, 240, 255))
-f_n, f_dt = font(U * .46), font(U * .36)
-inner_m = moon_w - U * .7
-nt = mcy + ms / 2 + U * .3
-d.text((mcx, bl(nt, f_n)), ellipsize("Новолуние", f_n, inner_m), fill=TEXT, font=f_n, anchor="ms")
-d.text((mcx, bl(nt + th(f_n) + U * .1, f_dt)),
-       ellipsize("0% · полнолуние 14 дн.", f_dt, inner_m), fill=MUTED, font=f_dt, anchor="ms")
+mcx, mcy = left + mpad + iconR, mt + moon_h / 2
+d.ellipse([mcx - iconR, mcy - iconR, mcx + iconR, mcy + iconR], fill=(52, 60, 78))
+d.pieslice([mcx - iconR, mcy - iconR, mcx + iconR, mcy + iconR], 90, 270, fill=(232, 240, 255))
+tx = left + mpad + iconBox + mgap
+blockTop = mt + (moon_h - textBlockH) / 2
+d.text((tx, bl(blockTop, f_n)), "Новолуние", fill=TEXT, font=f_n, anchor="ls")
+d.text((tx, bl(blockTop + nameH + U * .08, f_dt)), detail_txt, fill=MUTED, font=f_dt, anchor="ls")
 
 gs = max(14 * DENS, min(W, H) / 90)
 gx, gy = right - 14 * DENS, bottom - 56 * DENS
