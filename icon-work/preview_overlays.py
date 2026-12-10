@@ -191,7 +191,7 @@ d.text((left + pad, labelBase), "Восход", fill=MUTED, font=f_lab2, anchor=
 d.text((left + pad, valueBase), "08:50", fill=ACCENT, font=f_val2, anchor="ls")
 d.text((left + pad + inner, labelBase), "Закат", fill=MUTED, font=f_lab2, anchor="rs")
 d.text((left + pad + inner, valueBase), "15:56", fill=TEXT, font=f_val2, anchor="rs")
-sun_icon(center, y + lab2 / 2, U * .9 * .20, w=max(2, int(U * .09)))
+sun_icon(center, (y + (valueBase + f_val2.getmetrics()[1])) / 2, U * .9 * .20, w=max(2, int(U * .09)))
 bar_y = valueBase + f_val2.getmetrics()[1] + U * .35
 for k in range(120):
     t2 = k / 119

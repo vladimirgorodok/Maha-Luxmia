@@ -1920,9 +1920,13 @@ public final class ClockView extends View {
         this.descriptionPaint.setTextSize(valueSize);
         canvas.drawText(set, left + width, valueBaseline, this.descriptionPaint);
 
+        /* Солнце по вертикали между подписью и временем — по центру всего
+           блока (верх подписи … низ значения), а не на строке подписи. */
+        float blockBottom = valueBaseline + valueFm.descent;
+        float sunCenterY = (top + blockBottom) / 2.0f;
         this.iconPaint.setColor(withAlpha(this.palette.getAccent(), 225));
         this.iconPaint.setStrokeWidth(u * 0.09f);
-        drawSun(canvas, centerX, top + labelHeight / 2.0f, sunSize * 0.20f);
+        drawSun(canvas, centerX, sunCenterY, sunSize * 0.20f);
 
         float barTop = valueBaseline + valueFm.descent + u * 0.35f;
         RectF bar = new RectF(left, barTop, left + width, barTop + u * 0.08f);
